@@ -203,7 +203,8 @@ class molecule
         // visualization, e.g. localized orbitals. MO_VEC is restored on return (transient).
         int LOC_print(const char * name, const double * U);
         int GAMESS_type_out_print(const char* out_name, int n_print_mo);
-        int GAMESS_geom_print(const char* out_name);
+        int GAMESS_geom_print(const char* out_name);//not needed??
+        int xyz_print(const char* out_name, const char* comment, const char * type);
         double center_of_mass(int xyz);
         int inertion_tensor(double * T);
 //         int move_to_mcs(int calc_rm, int inv);//molecular coordinate system;

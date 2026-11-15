@@ -8,6 +8,7 @@
 # include "defaults.h"
 # include "inp_out.h"
 # include "keywords.h"
+#include "dimensions.h"
 
 
 recursive_file::recursive_file(){
@@ -643,13 +644,13 @@ int PrintEnergy(double * ev, int dim, int scan){
     
     fprintf(out_stream,"E[  0] = %.10f\n",ev[0]);
     for(int i=1;i<dim;i++)
-        fprintf(out_stream,"E[%3d] = %.10f | %.4f eV\n",i,ev[i],27.2114*(ev[i]-ev[0]));
-//         fprintf(out_stream,"E[%3d] = %.10f | w[%3d] = %7.2f nm | %.4f eV\n",i,ev[i],i,45.5634/(ev[i]-ev[0]),27.2114*(ev[i]-ev[0]));
+        fprintf(out_stream,"E[%3d] = %.10f | %.4f eV\n",i,ev[i],EV_COEF*(ev[i]-ev[0]));
+//         fprintf(out_stream,"E[%3d] = %.10f | w[%3d] = %7.2f nm | %.4f eV\n",i,ev[i],i,LAMBDA_COEF/(ev[i]-ev[0]),EV_COEF*(ev[i]-ev[0]));
     
     if(scan)if(e_scan!=nullptr){
         fprintf(e_scan,"%.10f H | ",ev[0]);
         for(int i=1;i<dim;i++)
-            fprintf(e_scan,"%.10f H | %.4f eV | ",ev[i],27.2114*(ev[i]-ev[0]));
+            fprintf(e_scan,"%.10f H | %.4f eV | ",ev[i],EV_COEF*(ev[i]-ev[0]));
         fprintf(e_scan,"\n");
         fflush(e_scan);
     }

@@ -395,7 +395,10 @@ int num_grad_calc(double * G, inp_par * P, molecule * Qm, int n_s){
     double Ef, Eb;
     
     for(int i=0;i<n_c;i++){
-        fprintf(stderr,"move c%d forward\n",i);
+        printf("... move cord %3d forward  ...\n",i);
+        fprintf(out_stream,"\n_______________Starting_calculation_for_shifted_geometry_______________\n",i);
+        fprintf(out_stream,"\nCoordinate - %d\n",i);
+        fprintf(out_stream,  "Direction  - forward\n");
         Qm->atom_coord[i]+=0.01;
         Qm->sync_shell_to_geom();
         nopt_engines_link_mol(Qm);
@@ -408,7 +411,10 @@ int num_grad_calc(double * G, inp_par * P, molecule * Qm, int n_s){
         
         Qm->atom_coord[i]-=0.01;
         
-        fprintf(stderr,"move c%d backward\n",i);
+        printf("... move cord %3d backward ...\n",i);
+        fprintf(out_stream,"\n_______________Starting_calculation_for_shifted_geometry_______________\n",i);
+        fprintf(out_stream,"\nCoordinate - %d\n",i);
+        fprintf(out_stream,  "Direction  - backward\n");
         Qm->atom_coord[i]-=0.01;
         Qm->sync_shell_to_geom();
         nopt_engines_link_mol(Qm);
@@ -448,6 +454,8 @@ int optimization( inp_par * P, molecule * Qm, int recalc){
     
     
     char * name = new char[BUF_LINE_LENGTH];
+    char * trj_name = new char[BUF_LINE_LENGTH];
+    sprintf(trj_name,"%s_opt_trj.xyz",P->job_name);
     
     P->opt.write_info();
     
@@ -467,11 +475,15 @@ int optimization( inp_par * P, molecule * Qm, int recalc){
     E_old = E0+100.0;
     
     FILE * grad=fopen("grad.log","w");
-
+    
+    sprintf(name,"Optimization step %d: E = %.12f; xyz in A",0, E0);
+    Qm->xyz_print(trj_name, name, "w");
+    
+    sprintf(name,"%s_init.xyz",P->job_name);
+    Qm->xyz_print(name, "Initial geometry, A", "w");
+    
     fprintf(grad,"E0= %.10f\n",E0);
-    
-    Qm->GAMESS_geom_print("init.out");
-    
+
     int n_c=3*Qm->n_atoms;
     double * s = new double[n_c];
     double * G = new double[n_c];
@@ -501,7 +513,6 @@ int optimization( inp_par * P, molecule * Qm, int recalc){
         nopt_engines_link_mol(Qm);
         if(RI)regen_RI_AA(Qm);
         
-        Qm->GAMESS_geom_print("current.out");
         
         s_max=0;
         g_max=0;
@@ -522,6 +533,7 @@ int optimization( inp_par * P, molecule * Qm, int recalc){
         sprintf(name,"%s_opt_step%d.log",P->job_name,i_r+1);
         set_out_stream_by_name(name, "w");
         
+        Qm->geom_print();
         single_point_calc(P,Qm);
         
         E0=E_grabbed_at(n_s);
@@ -533,12 +545,20 @@ int optimization( inp_par * P, molecule * Qm, int recalc){
         fprintf(grad,"dE= %e s=%e, g=%e\n",E0-E_old, s_max, g_max);
         fflush(grad);
         
+        sprintf(name,"Optimization step %d: E = %.12f; xyz in A",i_r+1, E0);
+        Qm->xyz_print(trj_name, name, "a");
+    
+        
         conv = P->opt.check_conv(i_r+1, dE, g_max, s_max);
         if(conv){
             break;
         }
         i_r++;
     }
+    
+    sprintf(name,"%s_final.xyz",P->job_name);
+    Qm->xyz_print(name, "Final geometry, A", "w");
+    
     
     printf("\n");
     
@@ -560,6 +580,7 @@ int optimization( inp_par * P, molecule * Qm, int recalc){
     
     
     delete[] name;
+    delete[] trj_name;
     
     return 0;
 }

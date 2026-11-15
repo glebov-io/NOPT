@@ -12,40 +12,64 @@
 #include "ri_gradient.h"
 
 int rhf_gradient(molecule * M, double * g){
-    if(deriv_check_supported(M)) return 1;
-    const int n = M->n_ao, nocc = M->n_el_calc / 2, na = M->n_atoms;
-    if(M->n_el_calc != 2 * nocc){
-        fprintf(out_stream, "ERROR: the RHF gradient needs an even number of electrons (n_el = %d)\n", M->n_el_calc);
-        return 1;
-    }
+    
+    const int n = M->n_ao; 
+    const int n_cor = M->n_el_calc / 2; 
+    const int na = M->n_atoms;
+    M->mc=0;
+    
     const size_t n2 = (size_t)n * n;
 
     // spin-summed density P = 2 C_occ C_occ^T and energy-weighted density W = 2 C_occ eps C_occ^T
     // (MO_VEC rows are the orbitals, in the Cartesian AO basis)
+    
     std::vector<double> P(n2, 0.0), mW(n2, 0.0);
-    for(int k = 0; k < nocc; k++){
+    for(int k = 0; k < n_cor; k++){
         const double * c = M->MO_VEC + (size_t)k * n;
         const double e = M->orb_energy[k];
-        for(int a = 0; a < n; a++) for(int b = 0; b < n; b++){
-            P[(size_t)a * n + b]  += 2.0 * c[a] * c[b];
+        for(int a = 0; a < n; a++) 
+        for(int b = 0; b < n; b++){
+            P[(size_t)a * n + b]  += c[a] * c[b];
             mW[(size_t)a * n + b] -= 2.0 * e * c[a] * c[b];       // -W: the overlap enters with a minus sign
         }
     }
 
-    {   // the analytic gradient assumes a stationary SCF: max |F_ia| in the MO basis (the RHF loop also stops on the energy criterion alone)
-        std::vector<double> F(n2, 0.0), FC(n2, 0.0);
-        M->calc_F_AO(F.data(), P.data(), 0.5);
-        const int nmo = M->n_mo;
-        double gmax = 0.0;
-        for(int a = nocc; a < nmo; a++){
-            for(int x = 0; x < n; x++){ double t = 0; for(int y = 0; y < n; y++) t += F[(size_t)x * n + y] * M->MO_VEC[(size_t)a * n + y]; FC[x] = t; }
-            for(int i = 0; i < nocc; i++){ double t = 0; for(int x = 0; x < n; x++) t += M->MO_VEC[(size_t)i * n + x] * FC[x]; gmax = std::max(gmax, std::fabs(t)); }
+    // the analytic gradient assumes a stationary SCF: max |F_ia| in the MO basis (the RHF loop also stops on the energy criterion alone)
+    double * F  = new double[n2];
+    double * FC = new double[n ];
+    
+    M->calc_F_AO(F, P.data(), 1.0);
+    const int n_mo = M->n_mo;
+    double gmax = 0.0;
+    
+    // printf("F_AO:\n");
+    // PrintMatr(F,n,n,0);
+    
+    for(int a = n_cor; a < n_mo; a++){
+        for(int x = 0; x < n; x++){ 
+            double t = 0; 
+            for(int y = 0; y < n; y++) 
+                t += F[(size_t)x * n + y] * M->MO_VEC[(size_t)a * n + y]; 
+            FC[x] = t; 
+            
         }
-        fprintf(out_stream, "RHF gradient: stationarity of the reference, max |F_ia| = %.2e\n", gmax);
-        if(gmax > 1e-7) fprintf(out_stream, "WARNING: the RHF reference is not converged to stationarity (max |F_ia| = %.2e); the analytic gradient carries an error of "
-                                            "about that order. The SCF also stops on the energy criterion: tighten it (e.g. dE=-1 disables it) together with grad\n", gmax);
+        for(int i = 0; i < n_cor; i++){ 
+            double t = 0; 
+            for(int x = 0; x < n; x++)
+                t += M->MO_VEC[(size_t)i * n + x] * FC[x]; 
+            gmax = std::max(gmax, std::fabs(t)); 
+            
+        }
     }
-
+    fprintf(out_stream, "RHF gradient: stationarity of the reference, max |F_ia| = %.2e\n", gmax);
+    if(gmax > 1e-7) {
+        fprintf(out_stream, "WARNING: the RHF reference is not converged to stationarity (max |F_ia| = %.2e);", gmax);
+        fprintf(out_stream, "         the analytic gradient carries an error of about that order.");
+        fprintf(out_stream, "         The SCF also stops on the energy criterion: tighten it (e.g. dE=-1 disables it) together with grad\n");
+    }
+    
+    for(int i=0; i<n2;i++)P[i]=2.0*P[i];
+    
     std::vector<double> grad(3 * na, 0.0);
     deriv_nuclear_repulsion(M, grad.data());
     deriv_kinetic_contract(M, P.data(), grad.data());
@@ -82,5 +106,10 @@ int rhf_gradient(molecule * M, double * g){
         }, grad.data());
     }
     for(int i = 0; i < 3 * na; i++) g[i] = grad[i];
+    
+    delete[] F;
+    delete[] FC;
+    
+    
     return 0;
 }

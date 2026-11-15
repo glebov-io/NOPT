@@ -118,8 +118,6 @@ int RHF(molecule * M, rhf_par * rhf, char * job_name){
         guess_diag=1;
     }
     fprintf(out_stream,"\n\n");
-    fprintf(out_stream,"_______________________________________________________________________________\n");
-    fprintf(out_stream,"\n\n");
     fprintf(out_stream,"Starting SCF\n");
     
     disable_print_timers();

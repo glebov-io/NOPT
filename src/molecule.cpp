@@ -19,6 +19,7 @@
 #include "basis_lib_read.h"
 #include "sad_guess.h"
 #include "inp_out.h"
+#include "dimensions.h"
 
 // 
 # ifdef LIBINT
@@ -464,12 +465,12 @@ int molecule::geom_read(){
     
     if(key_word_comp(line,geom_dim_unit)==0){
         fprintf(out_stream,"                      units    = ang\n");
-        au_coef=1.889725989;
+        au_coef=ANGSTR_COEF;
     }
     else{
-        if(key_word_comp(line,geom_dim_au )) {au_coef=1.0        ;fprintf(out_stream,"                      units    = bohr\n");}
-        if(key_word_comp(line,geom_dim_nm )) {au_coef=18.89725989;fprintf(out_stream,"                      units    = nm\n");}
-        if(key_word_comp(line,geom_dim_ang)) {au_coef=1.889725989;fprintf(out_stream,"                      units    = ang\n");}
+        if(key_word_comp(line,geom_dim_au )) {au_coef=1.0             ;fprintf(out_stream,"                      units    = bohr\n");}
+        if(key_word_comp(line,geom_dim_nm )) {au_coef=ANGSTR_COEF*10.0;fprintf(out_stream,"                      units    = nm\n");}
+        if(key_word_comp(line,geom_dim_ang)) {au_coef=ANGSTR_COEF     ;fprintf(out_stream,"                      units    = ang\n");}
     }
     
     for(int i=0;i<3*n_atoms;i++) atom_coord[i]=au_coef*atom_coord[i];
@@ -2096,6 +2097,26 @@ int molecule::GAMESS_geom_print(const char* out_name){
     return 0;
 }
 
+int molecule::xyz_print(const char* out_name, const char* comment, const char * type){
+    
+    const double b2a = 1.0 / ANGSTR_COEF;
+    
+    FILE * f = fopen(out_name,type);
+    
+    fprintf(f, "%d\n",n_atoms);
+    fprintf(f, "%s\n", comment);
+    
+    for(int a = 0; a < n_atoms; a++)
+        fprintf(f, "%-3s % .10f % .10f % .10f\n", atom_names[a], 
+                                                  atom_coord[3 * a    ] * b2a, 
+                                                  atom_coord[3 * a + 1] * b2a, 
+                                                  atom_coord[3 * a + 2] * b2a);
+    
+    fclose(f);
+    
+    return 0;
+}
+
 
 int mol2_fprint(const char* out_name, molecule * a, molecule * b){
     
@@ -2842,8 +2863,8 @@ int molecule::efrag_read(){
     }
     else{
         if(key_word_comp(line,geom_dim_au)) au_coef=1.0;
-        if(key_word_comp(line,geom_dim_nm)) au_coef=18.89725989;
-        if(key_word_comp(line,geom_dim_ang))au_coef=1.889725989;
+        if(key_word_comp(line,geom_dim_nm)) au_coef=ANGSTR_COEF*10.0;
+        if(key_word_comp(line,geom_dim_ang))au_coef=ANGSTR_COEF;
     }
     
     fseek(in,0,SEEK_SET);
