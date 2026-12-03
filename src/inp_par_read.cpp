@@ -2594,7 +2594,7 @@ std::vector<int> molecule_read_by_inp_par(molecule * M, inp_par * P){
         
         }
         
-        Mf[i].MO_gen(P->rhf.guess);
+        if(Mf[i].n_ao)Mf[i].MO_gen(P->rhf.guess);
         
         if(mc)Mf[i].active_space_read(P->rhf.y,1-P->cas.y,ci_alloc);
         else

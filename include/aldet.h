@@ -414,20 +414,23 @@ int aldet_gen_1_el_vec_arr(double * O,aldet_data * I1, int a, int nA, aldet_data
 int aldet_gen_1_el_vec_m_arr(double * O,aldet_data * I1, int a, int nA, aldet_data * I2, int b, int nB, int n_i, int n_f, int ld, int f);
 
 int aldet_calc_2body_AA(double * P, int n_s, int ld,
-                          double * ci,
+                          double * ci_bra,
+                          double * ci_ket,
                           int N,int na, int Na, int Nb, int * fa, int * vec_a,
                           double * act_INTS,
                           int i_th, int n_th);
 
 int aldet_calc_2body_AB(double * P, int n_s, int ld,
-                        double * ci,
+                        double * ci_bra,
+                        double * ci_ket,
                         int N,int na, int nb, int Na, int Nb, int * fa, int * fb, int * vec_a, int * vec_b,
                         int * Ia, int * Ib, int * Ia_friends, int * Ib_friends,
                         double * act_INTS,
                         int i_th, int n_th);
 
 int aldet_calc_1body(double * P, int n_s, int ld,
-                     double * ci,
+                     double * ci_bra,
+                     double * ci_ket,
                      int N,int na, int Na, int Nb, int * fa, int * vec_a,
                      double * H,
                      int i_th, int n_th);

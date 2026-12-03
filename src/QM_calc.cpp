@@ -273,25 +273,27 @@ int hessian_calc(inp_par * P, molecule * Qm){
 
     fprintf(stderr,"num of sates: %d \n",num_states);
 
+    double dq=0.05;
+
     for(int i=0;i<n_c;i++){
         fprintf(hess_steps,"0 \n");
         for(int j=0;j<n_c;j++){
             if(j>=i){
                 fprintf(stderr,"hess move %d forward and %d forward\n",i,j);
-                Qm->atom_coord[i]+=0.01;
-                Qm->atom_coord[j]+=0.01;
+                Qm->atom_coord[i]+=dq;
+                Qm->atom_coord[j]+=dq;
                 single_point_calc_with_refresh(P,Qm);
                 
                 for(int k=0; k<num_states; k++){
                     Ea[k]=E_grabbed_at(k);
                 }
 
-                Qm->atom_coord[i]-=0.01;
-                Qm->atom_coord[j]-=0.01;
+                Qm->atom_coord[i]-=dq;
+                Qm->atom_coord[j]-=dq;
 
                 fprintf(stderr,"hess move %d forward and %d backward\n",i,j);
-                Qm->atom_coord[i]+=0.01;
-                Qm->atom_coord[j]-=0.01;
+                Qm->atom_coord[i]+=dq;
+                Qm->atom_coord[j]-=dq;
                 
                 single_point_calc_with_refresh(P,Qm);
 
@@ -299,12 +301,12 @@ int hessian_calc(inp_par * P, molecule * Qm){
                     Eb[k]=E_grabbed_at(k);
                 }
 
-                Qm->atom_coord[i]-=0.01;
-                Qm->atom_coord[j]+=0.01;
+                Qm->atom_coord[i]-=dq;
+                Qm->atom_coord[j]+=dq;
 
                 fprintf(stderr,"hess move %d backward and %d forward\n",i,j);
-                Qm->atom_coord[i]-=0.01;
-                Qm->atom_coord[j]+=0.01;
+                Qm->atom_coord[i]-=dq;
+                Qm->atom_coord[j]+=dq;
                 
                 single_point_calc_with_refresh(P,Qm);
 
@@ -312,12 +314,12 @@ int hessian_calc(inp_par * P, molecule * Qm){
                     Ec[k]=E_grabbed_at(k);
                 }
 
-                Qm->atom_coord[i]+=0.01;
-                Qm->atom_coord[j]-=0.01;
+                Qm->atom_coord[i]+=dq;
+                Qm->atom_coord[j]-=dq;
 
                 fprintf(stderr,"hess move %d backward and %d backward\n",i,j);
-                Qm->atom_coord[i]-=0.01;
-                Qm->atom_coord[j]-=0.01;
+                Qm->atom_coord[i]-=dq;
+                Qm->atom_coord[j]-=dq;
                 
                 single_point_calc_with_refresh(P,Qm);
 
@@ -325,12 +327,12 @@ int hessian_calc(inp_par * P, molecule * Qm){
                     Ed[k]=E_grabbed_at(k);
                 }
 
-                Qm->atom_coord[i]+=0.01;
-                Qm->atom_coord[j]+=0.01;
+                Qm->atom_coord[i]+=dq;
+                Qm->atom_coord[j]+=dq;
 
                 for(int k=0; k<num_states; k++){
-                    Hessian[k][i][j]=0.25*(Ea[k]-Eb[k]-Ec[k]+Ed[k])/0.01/0.01;
-                    Hessian[k][j][i]=0.25*(Ea[k]-Eb[k]-Ec[k]+Ed[k])/0.01/0.01;
+                    Hessian[k][i][j]=0.25*(Ea[k]-Eb[k]-Ec[k]+Ed[k])/dq/dq;
+                    Hessian[k][j][i]=0.25*(Ea[k]-Eb[k]-Ec[k]+Ed[k])/dq/dq;
                 }
                 
                 fprintf(hess_steps,"%.10f    ", Hessian[0][i][j]);

@@ -380,6 +380,11 @@ int make_doCI_matr(molecule * A, molecule * B, molecule * EF, int have_efrag, FI
         D.S_calc();
         D.calc_1el_DM();
         
+        // aldet_calc_2body_AA(D.h_2e, D.n_st_total[0], D.n_st_total[0], D.aldet.coef    [0], D.aldet.coef    [1], D.n_act[0], D.aldet.na, D.aldet.Na, D.aldet.Nb, D.aldet.fa, D.aldet.vec_a, D.act_INTS, 0, 1);
+        // aldet_calc_2body_AA(D.h_2e, D.n_st_total[0], D.n_st_total[0], D.aldet.coef_bas[0], D.aldet.coef_bas[1], D.n_act[0], D.aldet.nb, D.aldet.Nb, D.aldet.Na, D.aldet.fb, D.aldet.vec_b, D.act_INTS, 0, 1);
+        // aldet_calc_2body_AB(D.h_2e, D.n_st_total[0], D.n_st_total[0], D.aldet.coef    [0], D.aldet.coef    [1], D.n_act[0], D.aldet.na, D.aldet.nb, D.aldet.Na, D.aldet.Nb, D.aldet.fa, D.aldet.fb, D.aldet.vec_a, D.aldet.vec_b, D.aldet.Ia, D.aldet.Ib, D.aldet.Ia_friends, D.aldet.Ib_friends,D.act_INTS, 0, 1);
+    
+        
         calc_2e_ints(D.h_2e, D.n_act[0],D.n_alp_el[0],D.n_bet_el[0], D.aldet.coef[0], D.aldet.coef[1], D.act_INTS,0,D.n_st_total[0],D.n_st_total[0],D.n_st_total[1],D.n_st_total[1]);
         
         for(int i=0;i<D.n_st_total[0];i++)    

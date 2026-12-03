@@ -777,27 +777,42 @@ int doCI_data::ci_ortogonalization(double * S_MO){
         
         for(int i_S=0; i_S<n_states[0][i]; i_S++) {
             double * ci_new_1;
-            double * ci_new_2;
-//             fprintf(out_stream,"i = %d\n",i_S);
-            init_ci_map(&(ci1_f[i][i_S]));
-            init_ci_map(&(ci2_f[i][i_S]));
             
+            init_ci_map(&(ci1_f[i][i_S]));
             
             ci_from_ci(n_act_f[0][i]+n_vt,n_alp_el_f[0][i], n_bet_el_f[0][i], A->CI+i, 0, i, i_S, ci_new_1);
-            ci_from_ci(n_act_f[0][i]+n_vt,n_alp_el_f[0][i], n_bet_el_f[0][i], B->CI+i, 0, i, i_S, ci_new_2);
             
-            malmqvist   (n_act_f[0][i]+n_vt,n_alp_el_f[0][i], n_bet_el_f[0][i],ci_new_1, ci_new_2, U_malm, V_malm);
-            
+            malmqvist_one_matrix(n_act_f[0][i]+n_vt,n_alp_el_f[0][i], n_bet_el_f[0][i],ci_new_1, U_malm);
             
             hash_from_ci(n_act_f[0][i]+n_vt, 0, n_alp_el_f[0][i], n_bet_el_f[0][i], ci1_f[i][i_S], i_S, ci_new_1);
-            hash_from_ci(n_act_f[0][i]+n_vt, 0, n_alp_el_f[0][i], n_bet_el_f[0][i], ci2_f[i][i_S], i_S, ci_new_2);
-
+            
+            // printf("A(%d,%d):\n",i,i_S);
+            // print_ci_map(ci1_f[i]+i_S,8);
+            // getchar();
+            
             delete[] ci_new_1;
+            
+        }
+        for(int i_S=0; i_S<n_states[1][i]; i_S++) {
+            double * ci_new_2;
+            
+            init_ci_map(&(ci2_f[i][i_S]));
+            
+            //n_act_f[0][i] must be equal to n_act_f[1][i]
+            ci_from_ci(n_act_f[0][i]+n_vt,n_alp_el_f[1][i], n_bet_el_f[1][i], B->CI+i, 0, i, i_S, ci_new_2);
+            
+            malmqvist_one_matrix(n_act_f[0][i]+n_vt,n_alp_el_f[1][i], n_bet_el_f[1][i],ci_new_2, V_malm);
+            
+            
+            hash_from_ci(n_act_f[0][i]+n_vt, 0, n_alp_el_f[1][i], n_bet_el_f[1][i], ci2_f[i][i_S], i_S, ci_new_2);
+            
+//             printf("B(%d,%d):\n",i,i_S);
+//             print_ci_map(ci2_f[i]+i_S,8);
+//             getchar();
+//             
             delete[] ci_new_2;
             
         }
-
-        
         
         
         if(n_act_f[0][i])
@@ -928,7 +943,7 @@ int doCI_data::link_and_transform_for_separate_spaces(molecule * M){
     cblas_dgemm(CblasRowMajor,CblasTrans,CblasNoTrans,
                         n_act[0],n_ao[0],n_ao[0],1.0,
                         L_ACT,n_act[0],//no change in lda!!
-                        M->S_MO,n_ao[0],0.0,
+                        M->S_AO,n_ao[0],0.0,
                         BUF,n_ao[0]);
     if(n_act[0])
     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -942,7 +957,7 @@ int doCI_data::link_and_transform_for_separate_spaces(molecule * M){
     cblas_dgemm(CblasRowMajor,CblasTrans,CblasNoTrans,
                         n_act[0],n_ao[0],n_ao[0],1.0,
                         L_ACT,n_act[0],//no change in lda!!
-                        M->S_MO,n_ao[0],0.0,
+                        M->S_AO,n_ao[0],0.0,
                         BUF,n_ao[0]);
     if(n_act[0])
     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -1002,7 +1017,7 @@ int doCI_data::link_and_transform_for_separate_spaces(molecule * M){
         cblas_dgemm(CblasRowMajor,CblasTrans,CblasNoTrans,
                             n_act_f[0][i],n_ao[0],n_ao[0],1.0,
                             L_ACT_F[i],n_act[0],//no change in lda!!
-                            M->S_MO,n_ao[0],0.0,
+                            M->S_AO,n_ao[0],0.0,
                             BUF,n_ao[0]);
         if(n_act_f[0][i])
         cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -1095,7 +1110,7 @@ int doCI_data::link_and_transform_for_separate_spaces(molecule * M){
         cblas_dgemm(CblasRowMajor,CblasTrans,CblasNoTrans,
                             n_act[0],n_ao[0],n_ao[0],1.0,
                             L_ACT,n_act[0],
-                            M->S_MO,n_ao[0],0.0,
+                            M->S_AO,n_ao[0],0.0,
                             BUF,n_ao[0]);
         if(n_act[0])
         cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -1175,7 +1190,7 @@ int doCI_data::link_and_transform_for_PT(molecule * M){
     cblas_dgemm(CblasRowMajor,CblasTrans,CblasNoTrans,
                         n_act[0],n_ao[0],n_ao[0],1.0,
                         L_ACT,n_act[0],//no change in lda!!
-                        M->S_MO,n_ao[0],0.0,
+                        M->S_AO,n_ao[0],0.0,
                         BUF,n_ao[0]);
     
     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasTrans,
@@ -1206,7 +1221,7 @@ int doCI_data::link_and_transform_for_PT(molecule * M){
 //     cblas_dgemm(CblasRowMajor,CblasTrans,CblasNoTrans,
 //                         n_act[0],n_ao[0],n_ao[0],1.0,
 //                         L_ACT,n_act[0],//no change in lda!!
-//                         M->S_MO,n_ao[0],0.0,
+//                         M->S_AO,n_ao[0],0.0,
 //                         BUF,n_ao[0]);
 //     
 //     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasTrans,
@@ -1220,7 +1235,7 @@ int doCI_data::link_and_transform_for_PT(molecule * M){
     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
                         n_cor[0],n_ao[0],n_ao[0],1.0,
                         L_COR,n_ao[0],//no change in lda!!
-                        M->S_MO,n_ao[0],0.0,
+                        M->S_AO,n_ao[0],0.0,
                         BUF,n_ao[0]);
     
     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -1266,7 +1281,7 @@ int doCI_data::link_and_transform_for_PT(molecule * M){
     cblas_dgemm(CblasRowMajor,CblasTrans,CblasNoTrans,
                         n_act[0],n_ao[0],n_ao[0],1.0,
                         L_ACT,n_act[0],//no change in lda!!
-                        M->S_MO,n_ao[0],0.0,
+                        M->S_AO,n_ao[0],0.0,
                         BUF,n_ao[0]);
     if(n_act[0])
     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -1283,7 +1298,7 @@ int doCI_data::link_and_transform_for_PT(molecule * M){
     cblas_dgemm(CblasRowMajor,CblasTrans,CblasNoTrans,
                         n_act[0],n_ao[0],n_ao[0],1.0,
                         L_ACT,n_act[0],//no change in lda!!
-                        M->S_MO,n_ao[0],0.0,
+                        M->S_AO,n_ao[0],0.0,
                         BUF,n_ao[0]);
     if(n_act[0])
     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -1344,7 +1359,7 @@ int doCI_data::link_and_transform_for_PT(molecule * M){
         cblas_dgemm(CblasRowMajor,CblasTrans,CblasNoTrans,
                             n_act_f[0][i],n_ao[0],n_ao[0],1.0,
                             L_ACT_F[i],n_act[0],//no change in lda!!
-                            M->S_MO,n_ao[0],0.0,
+                            M->S_AO,n_ao[0],0.0,
                             BUF,n_ao[0]);
         if(n_act_f[0][i])
         cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -1441,7 +1456,7 @@ int doCI_data::link_and_transform_for_PT(molecule * M){
         cblas_dgemm(CblasRowMajor,CblasTrans,CblasNoTrans,
                             n_act[0],n_ao[0],n_ao[0],1.0,
                             L_ACT,n_act[0],
-                            M->S_MO,n_ao[0],0.0,
+                            M->S_AO,n_ao[0],0.0,
                             BUF,n_ao[0]);
         if(n_act[0])
         cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -1521,7 +1536,7 @@ int doCI_data::link_and_transform_for_PT(molecule * M){
 //     cblas_dgemm(CblasRowMajor,CblasTrans,CblasNoTrans,
 //                         n_act[0],n_ao[0],n_ao[0],1.0,
 //                         L_ACT,n_act[0],
-//                         M->S_MO,n_ao[0],0.0,
+//                         M->S_AO,n_ao[0],0.0,
 //                         BUF,n_ao[0]);
 //     if(n_act[0])
 //     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -1538,7 +1553,7 @@ int doCI_data::link_and_transform_for_PT(molecule * M){
     cblas_dgemm(CblasRowMajor,CblasTrans,CblasNoTrans,
                         n_act[0],n_ao[0],n_ao[0],1.0,
                         L_ACT,n_act[0],//no change in lda!!
-                        M->S_MO,n_ao[0],0.0,
+                        M->S_AO,n_ao[0],0.0,
                         BUF,n_ao[0]);
     
     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasTrans,
@@ -1563,7 +1578,7 @@ int doCI_data::link_and_transform_for_PT(molecule * M){
 //     cblas_dgemm(CblasRowMajor,CblasTrans,CblasNoTrans,
 //                         n_act[0],n_ao[0],n_ao[0],1.0,
 //                         L_ACT_1st_order,n_act[0],//no change in lda!!
-//                         M->S_MO,n_ao[0],0.0,
+//                         M->S_AO,n_ao[0],0.0,
 //                         BUF,n_ao[0]);
 //     
 //     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasTrans,
@@ -1578,7 +1593,7 @@ int doCI_data::link_and_transform_for_PT(molecule * M){
     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
                         n_cor[0],n_ao[0],n_ao[0],1.0,
                         L_COR,n_ao[0],//no change in lda!!
-                        M->S_MO,n_ao[0],0.0,
+                        M->S_AO,n_ao[0],0.0,
                         BUF,n_ao[0]);
     
     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -1604,7 +1619,7 @@ int doCI_data::link_and_transform_for_PT(molecule * M){
 //     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
 //                         n_cor[0],n_ao[0],n_ao[0],1.0,
 //                         L_COR,n_ao[0],//no change in lda!!
-//                         M->S_MO,n_ao[0],0.0,
+//                         M->S_AO,n_ao[0],0.0,
 //                         BUF,n_ao[0]);
     
 //     cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -1651,7 +1666,7 @@ int doCI_data::calc_CI_for_dec_wf(){
     for(int j=0,jj=n_act_f[0][0]; j<n_act_f[0][1];j++,jj++)
     for(int k=0,kk=n_act_f[0][0]; k<n_act_f[0][1];k++,kk++)
     for(int l=0,ll=n_act_f[0][0]; l<n_act_f[0][1];l++,ll++)
-        act_c_INTS_B[((i *n_act_f[0][0]+j )*n_act_f[0][0]+k )*n_act_f[0][0]+l ]=
+        act_c_INTS_B[((i *n_act_f[0][1]+j )*n_act_f[0][1]+k )*n_act_f[0][1]+l ]=
         act_INTS    [((ii*n_act  [0]   +jj)*n_act  [0]   +kk)*n_act  [0]   +ll];
     
     double * s1_ext_vec;

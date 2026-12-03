@@ -330,14 +330,14 @@ int aldet_data::get_dim(int ext_n_act, int ext_na, int ext_nb, int ext_n_sets, i
     buf = new int [max(na+1,nb+1) + 1];//more space for +a-b and -a+b ????
     buf[0]=0;
     
-    faM = new int [(na-1) * n_act];
+    if(na)faM = new int [(na-1) * n_act];
     fbM = new int [(nb+1) * n_act];
     vec_aM = new int [NaM*(na+0)];
     vec_bM = new int [NbM*(nb+2)];
     
-    get_factorials(na-1, n_act, faM);
+    if(na)get_factorials(na-1, n_act, faM);
     get_factorials(nb+1, n_act, fbM);
-    get_vec(na-1, n_act, NaM, vec_aM);
+    if(na)get_vec(na-1, n_act, NaM, vec_aM);
     get_vec(nb+1, n_act, NbM, vec_bM);
 
     
@@ -2617,11 +2617,11 @@ int aldet_data::H_calc(double * H, int n_s){
     
     set_zero_matr(H,n_s*n_s);
     
-    aldet_calc_1body   (H, n_s, n_states[0], coef    [0], n_act, na, Na, Nb, fa, vec_a, F_act_A, 0, 1);
-    aldet_calc_1body   (H, n_s, n_states[0], coef_bas[0], n_act, nb, Nb, Na, fb, vec_b, F_act_B, 0, 1);
-    aldet_calc_2body_AA(H, n_s, n_states[0], coef    [0], n_act, na, Na, Nb, fa, vec_a, act_INTS_AA, 0, 1);
-    aldet_calc_2body_AA(H, n_s, n_states[0], coef_bas[0], n_act, nb, Nb, Na, fb, vec_b, act_INTS_BB, 0, 1);
-    aldet_calc_2body_AB(H, n_s, n_states[0], coef    [0], n_act, na, nb, Na, Nb, fa, fb, vec_a, vec_b, Ia, Ib, Ia_friends, Ib_friends,act_INTS_AB, 0, 1);
+    aldet_calc_1body   (H, n_s, n_states[0], coef    [0], coef    [0], n_act, na, Na, Nb, fa, vec_a, F_act_A, 0, 1);
+    aldet_calc_1body   (H, n_s, n_states[0], coef_bas[0], coef_bas[0], n_act, nb, Nb, Na, fb, vec_b, F_act_B, 0, 1);
+    aldet_calc_2body_AA(H, n_s, n_states[0], coef    [0], coef    [0], n_act, na, Na, Nb, fa, vec_a, act_INTS_AA, 0, 1);
+    aldet_calc_2body_AA(H, n_s, n_states[0], coef_bas[0], coef_bas[0], n_act, nb, Nb, Na, fb, vec_b, act_INTS_BB, 0, 1);
+    aldet_calc_2body_AB(H, n_s, n_states[0], coef    [0], coef    [0], n_act, na, nb, Na, Nb, fa, fb, vec_a, vec_b, Ia, Ib, Ia_friends, Ib_friends,act_INTS_AB, 0, 1);
     
     for(int i=0;i<n_s;i++)H[i*n_s+i]+=E_core; 
     
@@ -3724,7 +3724,7 @@ int aldet_data::SM_mult(double * O,const double * C,int n_s, int ld){
 
     set_zero_matr(O, NaM*NbM*n_s);
     
-    
+    if(na)
     for(int i_CI = 0; i_CI<Na; i_CI++)
     for(int j_CI = 0; j_CI<Nb; j_CI++){
         
@@ -3757,7 +3757,7 @@ int aldet_data::SP_mult(double * O, const double * C,int n_s, int ld){
 
     set_zero_matr(O, Nd*n_s);
     
-    
+    if(na)
     for(int i_CI = 0; i_CI<NaM; i_CI++)
     for(int j_CI = 0; j_CI<NbM; j_CI++){
         
@@ -5907,7 +5907,8 @@ int aldet_gen_1_el_vec_m_arr(double * O,aldet_data * I1, int a, int nA, aldet_da
 }
 
 int aldet_calc_2body_AA(double * P, int n_s, int ld,
-                        double * ci,
+                        double * ci_bra,
+                        double * ci_ket,
                         int N,int na, int Na, int Nb, int * fa, int * vec_a,
                         double * act_INTS,
                         int i_th, int n_th){
@@ -5959,9 +5960,9 @@ int aldet_calc_2body_AA(double * P, int n_s, int ld,
 //                                         C = C_fit+(2*n_fit_pol+1)*((i_CI*Nb+j_CI)*n_s+i_s);
                                         //<tu|wa>*P[a,v]-<tu|va>*P[a,w] to be checked
 //                                         Rc+=ddot(L,R+S, 1, C, 1);
-                                        CI_0 = ci+(i_CI*Nb+j_CI)*ld;
+                                        CI_0 = ci_bra+(i_CI*Nb+j_CI)*ld;
                                         Rc =R*CI_0[i_s]*sign;
-                                        CI_e = ci+(i_CIext*Nb+j_CI)*ld;
+                                        CI_e = ci_ket+(i_CIext*Nb+j_CI)*ld;
                                         for(int j_s=0;j_s<n_s;j_s++)
                                             P[i_s*n_s+j_s]+=Rc*CI_e[j_s];
                                     }
@@ -5991,7 +5992,8 @@ int aldet_calc_2body_AA(double * P, int n_s, int ld,
 }
 
 int aldet_calc_2body_AB(double * P, int n_s, int ld,
-                        double * ci,
+                        double * ci_bra,
+                        double * ci_ket,
                         int N,int na, int nb, int Na, int Nb, int * fa, int * fb, int * vec_a, int * vec_b,
                         int * Ia, int * Ib, int * Ia_friends, int * Ib_friends,
                         double * act_INTS,
@@ -6018,17 +6020,18 @@ int aldet_calc_2body_AB(double * P, int n_s, int ld,
                 int k_CI = Ia[i_CI];
                 for (int j_CI = 0; j_CI<Nb_zv; j_CI++){
                     int l_CI = Ib[j_CI];
-                    CI_0=ci+(k_CI*Nb+l_CI  )*ld;
+                    CI_0=ci_bra+(k_CI*Nb+l_CI  )*ld;
+                    CI_e=ci_ket+(k_CI*Nb+l_CI  )*ld;
                     R=act_INTS[((t*N+t)*N+u)*N+u];
                     for(int i_s=0;i_s<n_s;i_s++){
                         Rc =0;
                         Rc =R*CI_0[i_s];
                         for(int j_s=0;j_s<n_s;j_s++)
-                            P[i_s*n_s+j_s]+=Rc*CI_0[j_s];
+                            P[i_s*n_s+j_s]+=Rc*CI_e[j_s];
                     }
                     for (int n = 0; n<(N-nb); n++){
                     int * ind_n = Ib_friends + j_CI*(N-nb)*3 + n*3;
-                        CI_e = ci+(k_CI*Nb+ind_n[0])*ld;
+                        CI_e = ci_ket+(k_CI*Nb+ind_n[0])*ld;
                         R=act_INTS[((t*N+t)*N+u)*N+ind_n[1]];
                         for(int i_s=0;i_s<n_s;i_s++){
                             Rc =R*CI_0[i_s]*ind_n[2];
@@ -6038,7 +6041,7 @@ int aldet_calc_2body_AB(double * P, int n_s, int ld,
                     }
                     for (int m = 0; m<(N-na); m++){
                         int * ind_m = Ia_friends + i_CI*(N-na)*3 + m*3;
-                        CI_e = ci+(ind_m[0]*Nb+l_CI)*ld;
+                        CI_e = ci_ket+(ind_m[0]*Nb+l_CI)*ld;
                         R=act_INTS[((t*N+ind_m[1])*N+u)*N+u];
                         for(int i_s=0;i_s<n_s;i_s++){
                             Rc =R*CI_0[i_s]*ind_m[2];
@@ -6047,7 +6050,7 @@ int aldet_calc_2body_AB(double * P, int n_s, int ld,
                         }
                         for (int n = 0; n<(N-nb); n++){
                             int * ind_n = Ib_friends + j_CI*(N-nb)*3 + n*3;
-                            CI_e = ci+(ind_m[0]*Nb+ind_n[0])*ld;
+                            CI_e = ci_ket+(ind_m[0]*Nb+ind_n[0])*ld;
                             R=act_INTS[((t*N+ind_m[1])*N+u)*N+ind_n[1]];;
                             sign = ind_m[2]*ind_n[2];
                             for(int i_s=0;i_s<n_s;i_s++){
@@ -6073,7 +6076,8 @@ int aldet_calc_2body_AB(double * P, int n_s, int ld,
 
 
 int aldet_calc_1body(double * P, int n_s, int ld,
-                     double * ci,
+                     double * ci_bra,
+                     double * ci_ket,
                      int N,int na, int Na, int Nb, int * fa, int * vec_a,
                      double * H,
                      int i_th, int n_th){
@@ -6105,9 +6109,9 @@ int aldet_calc_1body(double * P, int n_s, int ld,
                     for(int j_CI = 0; j_CI<Nb; j_CI++)
                     for(int i_s=0;i_s<n_s;i_s++){
                         
-                        Rc =R*ci[(i_CI*Nb+j_CI  )*ld+i_s]*sign;
+                        Rc =R*ci_bra[(i_CI*Nb+j_CI  )*ld+i_s]*sign;
                         for(int j_s=0;j_s<n_s;j_s++)
-                            P[i_s*n_s+j_s]+=Rc*ci[(i_CIext*Nb+j_CI)*ld+j_s];
+                            P[i_s*n_s+j_s]+=Rc*ci_ket[(i_CIext*Nb+j_CI)*ld+j_s];
                     }
                     bit_a[w]=0;
                 }
