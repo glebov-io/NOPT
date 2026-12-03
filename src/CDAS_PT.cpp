@@ -7,7 +7,6 @@
 # include "PT_tensors.h"
 # include "RI.h"
 # include "inp_out.h"
-# include "XMCQDPT.h"
 # include "CAS.h"
 # include "localizer.h"
 # include "cdas_gno.h"
@@ -66,8 +65,6 @@ int CDAS_PT2(molecule * M, cdas_par * cdas, char * job_name){
                    M->CI[0].mult);
     if(fabs(cdas->edshift)>1E-8)
         fprintf(out_stream,"\n\nWARNING: nonzero ISA denominator shift is not typical for CDAS-PT2\n\n");
-    
-//     libint2::initialize();
     
     char * name = new char[BUF_LINE_LENGTH];
     
@@ -228,9 +225,6 @@ int CDAS_PT2(molecule * M, cdas_par * cdas, char * job_name){
     fprintf(out_stream,"vacant   :");fPrintMatr(out_stream,eps_e,1,n_virt,0);
     fprintf(out_stream,"\n\n");
         
-    
-    
-    printf_timer("Fock matrix calculation");
     fprintf(out_stream,"_______________________________________________________________________\n\n\n");
     
     CAS->calc_DM_C();
@@ -277,11 +271,9 @@ int CDAS_PT2(molecule * M, cdas_par * cdas, char * job_name){
     transform_from_col_MO(H_AA, H_core, n_ao, ACT_VEC, n_act, ACT_VEC, n_act);
     
     fprintf(out_stream,"Start calculation of PT2 correction\n");
-//     RI=1;
     RI_data R;
     R.set_par(M,n_cor, n_act, n_virt);
     R.MO_calc(M->MO_VEC, n_ao);
-//     RI=RI_backup;
     fprintf(out_stream,"\n");
     fprintf(out_stream,"\n");
     if(RI)printf_timer("RI orbital transformation");
@@ -383,8 +375,6 @@ int CDAS_PT2(molecule * M, cdas_par * cdas, char * job_name){
         delete[] d_x_CA;
         delete[] d_y_CA;
         delete[] d_z_CA;
-
-//         delete[] eps_EA;
 
         delete[] name;
 
