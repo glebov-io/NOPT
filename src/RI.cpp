@@ -27,6 +27,21 @@ double * RI_J  = nullptr;
 double * RI_J2 = nullptr;
 double * aaag2 = nullptr;
 
+#ifdef _MKL
+
+#include <mkl_spblas.h>
+
+sparse_matrix_t RI_AA_sparsed_ij_k;
+sparse_matrix_t RI_AA_sparsed_i_jk;
+
+std::vector<MKL_INT> RI_spared_row_ij_k;
+std::vector<MKL_INT> RI_spared_col_ij_k;
+std::vector<MKL_INT> RI_spared_row_i_jk;
+std::vector<MKL_INT> RI_spared_col_i_jk;
+std::vector<double>  RI_spared_data;
+#endif
+  
+
 
 
 long aux_n_ao;
@@ -70,7 +85,7 @@ int gen_RI_AA(molecule * A){
         RI_CA2 = new double[long(n_c*n_ao*aux_n_ao)];
         RI_AA =new double[long(n_ao*n_ao*aux_n_ao)];
     }
-    calc_2el_AO_INTS_RI(A->s, n_ao, A->ri_s, aux_n_ao, RI_AA);
+    calc_2el_AO_INTS_RI_sparsed(A->s, n_ao, A->ri_s, aux_n_ao, RI_AA);
     
     fprintf(out_stream,"\n\n");
     printf_timer("RI integrals calculation");
@@ -119,11 +134,20 @@ int DM_to_F_transform_RI(double * J, double * K, double * DM, double * MO, long 
     
     set_zero_matr(RI_J, aux_n_ao);
     
-    cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
-                1,aux_n_ao,n_ao*n_ao,1.0,
-                DM ,n_ao*n_ao,
-                RI_AA,aux_n_ao,0.0,
-                RI_J,aux_n_ao);
+    // cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
+    //             1,aux_n_ao,n_ao*n_ao,1.0,
+    //             DM ,n_ao*n_ao,
+    //             RI_AA,aux_n_ao,0.0,
+    //             RI_J,aux_n_ao);
+
+    matrix_descr descr;
+    descr.type = SPARSE_MATRIX_TYPE_GENERAL;
+    
+    printf("sparsed mult!!!!!!!! %d \n",sizeof(MKL_INT));
+
+    mkl_sparse_d_mv(SPARSE_OPERATION_NON_TRANSPOSE,
+                1.0, RI_AA_sparsed_ij_k, descr,
+                DM, 0.0, RI_J);
     
     nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
                    aux_n_ao,1,aux_n_ao,1.0,

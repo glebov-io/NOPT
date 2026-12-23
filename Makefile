@@ -20,8 +20,8 @@ tests:= $(patsubst %.cpp, test_%, $(tests_cpp))
 .PRECIOUS: %.o
 
 ifeq ($(BLAS_LIB), mkl)
-BLAS_LIB:=-lmkl_intel_lp64 -lmkl_intel_thread -lmkl_core -lm -ldl -liomp5 
-BLAS_DEF:=-D_MKL
+BLAS_LIB:=-lmkl_intel_ilp64 -lmkl_intel_thread -lmkl_core -lm -ldl -liomp5 
+BLAS_DEF:=-D_MKL 
 BLAS_LDIR:=-L$(BLAS_DIR)/lib/intel64 $(BLAS_EXTRA_LIB)
 endif
 ifeq ($(BLAS_LIB), openblas)

@@ -41,4 +41,9 @@ int calc_2el_AO_INTS_RI_1atom(std::vector<Shell> shells, int n_ao, std::vector<S
 int calc_2el_AO_INTS_RI_aux_norm(std::vector<Shell> shells, int n_ao, std::vector<Shell> * aux_shells, int aux_n_ao);
 
 int calc_2el_AO_INTS_RI_aux_transform(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao, double * T, double * AO_RI_INTS);
+
+#ifdef _MKL
+int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao, double * AO_RI_INTS);
+#endif
+
 #endif

@@ -13,6 +13,23 @@
 # include "ecp.h"
 # include "common_vars.h"
 
+
+# define max(a,b)  (((a)<(b))?(b):(a))
+
+#ifdef _MKL
+#include <mkl_spblas.h>
+extern sparse_matrix_t RI_AA_sparsed_ij_k;
+extern sparse_matrix_t RI_AA_sparsed_i_jk;
+
+extern std::vector<MKL_INT> RI_spared_row_ij_k;
+extern std::vector<MKL_INT> RI_spared_col_ij_k;
+extern std::vector<MKL_INT> RI_spared_row_i_jk;
+extern std::vector<MKL_INT> RI_spared_col_i_jk;
+extern std::vector<double>  RI_spared_data;
+#endif
+
+
+
 using libint2::Shell;
 using libint2::Engine;
 using libint2::Operator;
@@ -2278,6 +2295,7 @@ int calc_2el_AO_INTS_RI(std::vector<Shell> shells, int n_ao, std::vector<Shell> 
 //   printf_timer("alloc");
   auto lambda = [&](const int thread_id) {
 
+      int num_ints = 0;
       int num_ints_computed = 0;
 
       const auto& buf = r_g_engines.at(thread_id).results();
@@ -2312,6 +2330,7 @@ int calc_2el_AO_INTS_RI(std::vector<Shell> shells, int n_ao, std::vector<Shell> 
                           for(auto f1=0; f1!=n1; ++f1,++f123) {
                               const auto bf1 = f1 + bf1_first;
                               AO_RI_INTS[(bf1*n_ao+bf2)*aux_n_ao+bf3] =0;
+                              num_ints++;
                               
                           }
                       }
@@ -2326,6 +2345,8 @@ int calc_2el_AO_INTS_RI(std::vector<Shell> shells, int n_ao, std::vector<Shell> 
                               const auto value = buf_123[f123];
 //                               const auto value_scal_by_deg = value;//<13|24>
                               AO_RI_INTS[(bf1*n_ao+bf2)*aux_n_ao+bf3] =value/*_scal_by_deg*/;
+                              num_ints++;
+                              if(fabs(value)>1e-8)num_ints_computed++;
                               
                           }
                       }
@@ -2333,18 +2354,13 @@ int calc_2el_AO_INTS_RI(std::vector<Shell> shells, int n_ao, std::vector<Shell> 
           }
         }
       }
+      // printf("nz = %d / %d\n", num_ints_computed,num_ints);
+      
   };
+  
 //   printf_timer("come to AO_ints");
   libint2_parallel_do(lambda);
-  //fprintf(stderr,"\n                                        \r");
-//   printf_timer("after AO_ints");
-
-//   for(int i=1;i<num_threads;i++)
-//   for(int j=0;j<aux_n_ao*n_ao*n_ao;j++)
-//       ao_ints[0][j]+=ao_ints[i][j];
-
-//   for(int i=1;i<num_threads;i++)delete[] ao_ints[i];
-  
+  // exit(0);
   
   return 0;
 }
@@ -2640,6 +2656,154 @@ int calc_2el_AO_INTS_RI_aux_transform(std::vector<Shell> shells, int n_ao, std::
 }
 
 
+#ifdef _MKL
 
+int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao, double * AO_RI_INTS){
 
+  int nsh = shells.size();
+  int aux_nsh = aux_shells.size();
+  
+  std::vector<size_t> shell2bf[num_threads];
+  shell2bf[0] = map_shell_to_basis_function(shells);
+  for(int i=1;i<num_threads;i++)shell2bf[i]=shell2bf[0];
+  
+  std::vector<size_t> aux_shell2bf[num_threads];
+  aux_shell2bf[0] = map_shell_to_basis_function(aux_shells);
+  for(int i=1;i<num_threads;i++)aux_shell2bf[i]=aux_shell2bf[0];
+  
+  int thread_id =0;
+  
+  RI_spared_row_ij_k.resize(n_ao*n_ao + 1);
+  RI_spared_row_i_jk.resize(n_ao + 1);
+  RI_spared_col_ij_k.reserve(1LL*n_ao*n_ao*aux_n_ao/5);
+  RI_spared_col_i_jk.reserve(1LL*n_ao*n_ao*aux_n_ao/5);
+  RI_spared_data.reserve(1LL*n_ao*n_ao*aux_n_ao/5);
+  
+  
+  
+  long num_ints=0;
+  long num_ints_computed = 0;
+  
+  int n_max=0;
+  RI_spared_row_ij_k[0]=0;
+  RI_spared_row_i_jk[0]=0;
+  for(int s=0;s<nsh;s++)n_max=max(n_max,shells[s].size());
 
+  double * TMP_AO_INTS = new double[1LL*n_max*n_ao*aux_n_ao];
+
+  const auto& buf = r_g_engines.at(thread_id).results();
+  long s1234;
+  int s1;
+  int n_bf1=0;
+  
+  for(s1=0, s1234=0; s1!=nsh; ++s1) {
+    
+    auto bf1_first = shell2bf[thread_id][s1]; // first basis function in this shell
+    auto n1 = shells[s1].size();   // number of basis functions in this shell
+    
+    
+
+    for (int s2=0; s2<nsh; s2++){
+      
+      auto bf2_first = shell2bf[thread_id][s2];
+      auto n2 = shells[s2].size();
+      for(int s3=0; s3<aux_nsh; s3++) {
+          auto bf3_first = aux_shell2bf[thread_id][s3];
+          auto n3 = aux_shells[s3].size();
+//           auto sp34_iter = obs_shellpair_data.at(s3).begin();
+          
+//           const auto s4_max = (s1 == s3) ? s2 : s3;
+//           set_zero_matr(e4,n_v*mg3);
+          r_g_engines.at(thread_id).compute(aux_shells[s3], shells[s2], shells[s1]);
+          const auto* buf_123 = buf[0]; //(1|23)
+            
+          if(buf_123 == nullptr)
+              for(auto f3=0, f123=0, f12=0; f3!=n3; ++f3) {
+                  const auto bf3 = f3 + bf3_first;
+                  for(auto f2=0; f2!=n2; ++f2,++f12) {
+                      const auto bf2 = f2 + bf2_first;
+                      for(auto f1=0; f1!=n1; ++f1,++f123) {
+                          const auto bf1 = f1 + bf1_first;
+                          TMP_AO_INTS[(f1*n_ao+bf2)*aux_n_ao+bf3] =0;
+                          num_ints++;
+                          
+                      }
+                  }
+              }// if all integrals screened out, skip to next quartet
+          else
+              for(auto f3=0, f123=0, f12=0; f3!=n3; ++f3) {
+                  const auto bf3 = f3 + bf3_first;
+                  for(auto f2=0; f2!=n2; ++f2,++f12) {
+                      const auto bf2 = f2 + bf2_first;
+                      for(auto f1=0; f1!=n1; ++f1,++f123) {
+                          const auto value = buf_123[f123];
+//                           const auto value_scal_by_deg = value;//<13|24>
+                          TMP_AO_INTS[(f1*n_ao+bf2)*aux_n_ao+bf3] =value/*_scal_by_deg*/;
+                          num_ints++;
+                          if(value>1e-8)num_ints_computed++;
+                      }
+                  }
+              }
+      }
+    }
+    
+    for(int i = 0; i < n1; i++){
+      for(MKL_INT j = 0; j < n_ao; j++){
+        for(MKL_INT k = 0; k < aux_n_ao; k++){
+          const auto value = TMP_AO_INTS[(i*n_ao+j)*aux_n_ao+k];
+          if(fabs(value)>1e-8){
+            RI_spared_data.push_back(value);
+            RI_spared_col_ij_k.push_back(k);
+            RI_spared_col_i_jk.push_back(j*aux_n_ao+k);
+          }
+        }
+          RI_spared_row_ij_k[(bf1_first+i)*n_ao+j+1]=RI_spared_col_ij_k.size();
+      }
+        RI_spared_row_i_jk[bf1_first+i+1]=RI_spared_col_i_jk.size();
+    }
+  }
+    
+  set_zero_matr(AO_RI_INTS, 1LL*n_ao*n_ao*aux_n_ao);
+  
+//   for (MKL_INT i = 0; i < n_ao; i++) {
+//     
+//     MKL_INT start = RI_spared_row_i_jk[i];
+//     MKL_INT end   = RI_spared_row_i_jk[i + 1];
+//     double* row   = AO_RI_INTS + i*n_ao*aux_n_ao;
+//     for (MKL_INT k = start; k < end; k++) {
+//         row[RI_spared_col_i_jk[k]] = RI_spared_data[k];
+//     }
+//   }
+  
+  for (MKL_INT i = 0; i < n_ao*n_ao; i++) {
+    
+    MKL_INT start = RI_spared_row_ij_k[i];
+    MKL_INT end   = RI_spared_row_ij_k[i + 1];
+    double* row   = AO_RI_INTS + i*aux_n_ao;
+    for (MKL_INT k = start; k < end; k++) {
+        row[RI_spared_col_ij_k[k]] = RI_spared_data[k];
+    }
+  }
+  
+  mkl_sparse_d_create_csr(
+    &RI_AA_sparsed_ij_k,
+    SPARSE_INDEX_BASE_ZERO,
+    n_ao*n_ao, aux_n_ao,
+    RI_spared_row_ij_k.data(),    
+    RI_spared_row_ij_k.data() + 1,
+    RI_spared_col_ij_k.data(),
+    RI_spared_data.data());    
+  
+  mkl_sparse_d_create_csr(
+    &RI_AA_sparsed_i_jk,
+    SPARSE_INDEX_BASE_ZERO,
+    n_ao, n_ao*aux_n_ao,
+    RI_spared_row_i_jk.data(),    
+    RI_spared_row_i_jk.data() + 1,
+    RI_spared_col_i_jk.data(),
+    RI_spared_data.data());    
+    
+
+  return 0;
+}
+#endif

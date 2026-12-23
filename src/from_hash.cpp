@@ -848,10 +848,10 @@ void get_nice_P(const int& N, int * P){
 
 // Обертка над LU Lapack
 void LU(const int& size, double * A, int * P){
-    int M = size;
-    int N = size;
-    int LDA = size;
-    int INFO;
+    lapack_int M = size;
+    lapack_int N = size;
+    lapack_int LDA = size;
+    lapack_int INFO;
     // Переводим в column major
     transpose_one_matrix(A, size, size);
     // Lapack dirty work
