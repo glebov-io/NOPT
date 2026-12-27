@@ -136,7 +136,7 @@ int block2_casci_wrap::solve_branch(int kind, int m, int n_sweeps, double dav_to
                             " (got m=%d, n_sweeps=%d)\n", m, n_sweeps);
         exit(EXIT_FAILURE);
     }
-    dmrg_log_guard log(true); // block2's sweep output for this branch only
+    dmrg_log_guard log(true, e.log_label, e.log_last); // block2's sweep output for this branch only
     host_threads_guard htg;
     e.d2_valid = false;     // new wavefunction -> any cached 2-RDM is stale
     e.dmfull_valid = false; // ... and the cached property 1-RDM
@@ -294,8 +294,7 @@ void block2_casci_wrap::load_checkpoint(const char *name) {
     const std::string prev = (e.mps_info == nullptr) ? std::string() : e.mps_info->tag;
     const std::string work = "w" + std::to_string(e.engine_id) + "_work_" +
                              std::to_string(e.solve_count++);
-    auto info = std::make_shared<MultiMPSInfo<SU2>>(e.mpo->n_sites, e.hamil->vacuum,
-                                                    std::vector<SU2>{e.target}, e.mpo->basis);
+    auto info = new_multi_mps_info(e);
     info->tag = it->second; // the retained-MPS reload recipe, on the checkpoint's tag
     info->load_mutable();
     auto mps = std::make_shared<MultiMPS<SU2, double>>(info);

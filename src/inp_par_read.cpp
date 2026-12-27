@@ -227,6 +227,7 @@ cas_par::cas_par(){
     
     //states
     n_s=1;
+    n_s_list.assign(1,n_s);
     w_state.resize(1);
     w_state[0]=1.0;
     
@@ -465,7 +466,9 @@ int cas_par::read_line(char * inp){
         
     
     if(key_word_comp(inp, num_state_kw)){
-        n_s = kw_to_i(inp, num_state_kw, 1);
+        kw_to_i_list(&n_s_list, inp, num_state_kw);
+        n_s=0;
+        for(auto &n: n_s_list)n_s+=n;
     }
     
     if(key_word_comp(inp, w_state_kw)){
@@ -476,13 +479,64 @@ int cas_par::read_line(char * inp){
         if(kw_to_kw(inp,w_state_kw,w_state_eq_kw)   ){w_state_type=1;goto ws_done;}
         if(kw_to_kw(inp,w_state_kw,w_state_irrep_kw)){w_state_type=2;goto ws_done;}
         w_state_type=0;
-        int n=kw_count(inp, w_state_kw,';');
-        w_state.resize(n);
-        kw_to_d_v(&w_state, inp, w_state_kw, n);
+        kw_to_d_list(&w_state, inp, w_state_kw);
         cut_zero(&w_state);
     }
     ws_done:
         
+    return 0;
+}
+
+int cas_par::set_spin_blocks(const std::vector<int> & mult, int n_a, int n_b, int n_o){
+    
+    spin_blocks.resize(0);
+    if(mult.size()!=n_s_list.size()){
+        fprintf(out_stream,"ERROR: mult in $ACT_SPACE has %d value(s), n_s in $CAS has %d; give one n_s per mult\n",
+                           (int)mult.size(),(int)n_s_list.size());
+        exit(EXIT_FAILURE);
+    }
+    if(mult.size()==1)return 0;
+    
+    if(LINEAR){
+        fprintf(out_stream,"ERROR: a list of mult is not supported for group=LINEAR; use mult=0 and the $W_STATE group\n");
+        exit(EXIT_FAILURE);
+    }
+    
+    int n_sum=0;
+    const int two_ms   = abs(n_a-n_b);
+    const int two_smax = min(n_a+n_b,2*n_o-n_a-n_b);
+    for(int i=0;i<mult.size();i++){
+        const int two_s=mult[i]-1;
+        if((two_s<two_ms)||(two_s>two_smax)||((two_s-two_ms)%2)){
+            fprintf(out_stream,"ERROR: mult=%d does not exist for n_alp=%d, n_bet=%d in %d orbitals\n",mult[i],n_a,n_b,n_o);
+            exit(EXIT_FAILURE);
+        }
+        for(int j=0;j<i;j++)if(mult[j]==mult[i]){
+            fprintf(out_stream,"ERROR: mult=%d is listed twice\n",mult[i]);
+            exit(EXIT_FAILURE);
+        }
+        const double n_csf=spin_n_csf(n_o,n_a+n_b,two_s);
+        if((n_s_list[i]<1)||(n_s_list[i]>n_csf)){
+            fprintf(out_stream,"ERROR: n_s=%d for mult=%d; the active space holds %.0f such states\n",n_s_list[i],mult[i],n_csf);
+            exit(EXIT_FAILURE);
+        }
+        n_sum+=n_s_list[i];
+        spin_blocks.push_back({mult[i],n_s_list[i]});
+    }
+    // read_group raises n_s to the length of w_state; the extra states would have no spin
+    if(n_s!=n_sum){
+        fprintf(out_stream,"ERROR: w_state has %d weights for %d states\n",(int)w_state.size(),n_sum);
+        exit(EXIT_FAILURE);
+    }
+    
+    return 0;
+}
+
+int cas_par::write_blocks(){
+    
+    for(auto &b: spin_blocks)
+        fprintf(out_stream,"  of multiplicity %-3d             %d\n",b.mult,b.n_s);
+    
     return 0;
 }
 
@@ -493,6 +547,8 @@ int cas_par::write_info(int n_a, int n_b, int n_o, int n_c, int mult){
     fprintf(out_stream,"______________________Starting_CASSCF_calculations_____________________\n\n");
     
     fprintf(out_stream,"Number of states                  %d\n",n_s );
+    write_blocks();
+    if(spin_blocks.size()==0){
     fprintf(out_stream,"State multiplicity                %d " ,mult);
     if(mult==1) fprintf(out_stream,"(singlet)\n");
     if(mult==2) fprintf(out_stream,"(doublet)\n");
@@ -500,6 +556,7 @@ int cas_par::write_info(int n_a, int n_b, int n_o, int n_c, int mult){
     if(mult==4) fprintf(out_stream,"(quadruplet)\n");
     if(mult >4) fprintf(out_stream,"(high-spin)\n");
     if(mult==0) fprintf(out_stream,"(all)\n");
+    }
     // if(LINEAR){
     // fprintf(out_stream,"State angle moment                ");
     // if(Lambda==-1)fprintf(out_stream,"(all)\n");
@@ -890,6 +947,8 @@ dmrg_par::dmrg_par(){
     extract_cutoff   = DMRG_EXTRACT_CUTOFF_DEFAULT;
     h2caa_m          = DMRG_H2CAA_M_DEFAULT;
     low_m_opt        = DMRG_LOW_M_OPT_DEFAULT;
+    singlet_embedding  = DMRG_SINGLET_EMBEDDING_DEFAULT;
+    high_s_rdm_rescale = DMRG_HIGH_S_RDM_RESCALE_DEFAULT;
 
 }
 
@@ -1039,6 +1098,18 @@ int dmrg_par::read_line(char * inp){
         else                                                        low_m_opt = DMRG_LOW_M_UNKNOWN;
     }
 
+    if(key_word_comp(inp, dmrg_singlet_embedding_kw)){
+        if     (kw_to_kw(inp, dmrg_singlet_embedding_kw, dmrg_warm_off_kw)) singlet_embedding = DMRG_WARM_OFF;
+        else if(kw_to_kw(inp, dmrg_singlet_embedding_kw, dmrg_warm_on_kw))  singlet_embedding = DMRG_WARM_ON;
+        else                                                                singlet_embedding = DMRG_WARM_UNKNOWN;
+    }
+
+    if(key_word_comp(inp, dmrg_high_s_rdm_rescale_kw)){
+        if     (kw_to_kw(inp, dmrg_high_s_rdm_rescale_kw, dmrg_warm_off_kw)) high_s_rdm_rescale = DMRG_WARM_OFF;
+        else if(kw_to_kw(inp, dmrg_high_s_rdm_rescale_kw, dmrg_warm_on_kw))  high_s_rdm_rescale = DMRG_WARM_ON;
+        else                                                                 high_s_rdm_rescale = DMRG_WARM_UNKNOWN;
+    }
+
     return 0;
 }
 
@@ -1129,6 +1200,14 @@ int dmrg_par::validate(){
         fprintf(out_stream,"ERROR: $DMRG unknown low_m_opt value; accepted: off, on\n");
         ok=0;
     }
+    if(singlet_embedding==DMRG_WARM_UNKNOWN){
+        fprintf(out_stream,"ERROR: $DMRG unknown singlet_embedding value; accepted: off, on\n");
+        ok=0;
+    }
+    if(high_s_rdm_rescale==DMRG_WARM_UNKNOWN){
+        fprintf(out_stream,"ERROR: $DMRG unknown high_s_rdm_rescale value; accepted: off, on\n");
+        ok=0;
+    }
     if(warm_start==DMRG_WARM_ON){
         if(warm_noise_scale<0){
             fprintf(out_stream,"ERROR: $DMRG warm_noise_scale=%g must be >= 0 (0 = noise-free warm re-solve)\n",warm_noise_scale);
@@ -1188,6 +1267,8 @@ int dmrg_par::write_info(){
         fprintf(out_stream,"Low-m MPO optimization:           on\n");
     if(low_m_opt==DMRG_LOW_M_OFF)
         fprintf(out_stream,"Low-m MPO optimization:           off\n");
+    fprintf(out_stream,"Singlet embedding (S > 0):        %s\n",singlet_embedding==DMRG_WARM_ON?"on":"off");
+    fprintf(out_stream,"Rescale RDMs (S > 0):             %s\n",high_s_rdm_rescale==DMRG_WARM_ON?"on":"off");
     if(warm_start==DMRG_WARM_ON){
         fprintf(out_stream,"MPS warm-start:                   on (after %d cold iter)\n",warm_start_after);
         fprintf(out_stream,"Warm re-solve sweeps:             %d\n",warm_sweeps);
@@ -1538,6 +1619,8 @@ int xmc_par::write_info(int n_a, int n_b, int n_o, int mult){
     fprintf(out_stream,"_____________________Starting_XMCQDPT2_calculations____________________\n\n");
     
     fprintf(out_stream,"Number of states                  %d\n",cas->n_s );
+    cas->write_blocks();
+    if(cas->spin_blocks.size()==0){
     fprintf(out_stream,"State multiplicity                %d " ,mult);
     if(mult==1) fprintf(out_stream,"(singlet)\n");
     if(mult==2) fprintf(out_stream,"(doublet)\n");
@@ -1545,6 +1628,7 @@ int xmc_par::write_info(int n_a, int n_b, int n_o, int mult){
     if(mult==4) fprintf(out_stream,"(quadruplet)\n");
     if(mult >4) fprintf(out_stream,"(high-spin)\n");
     if(mult==0) fprintf(out_stream,"(all)\n");
+    }
     fprintf(out_stream,"\n");
     fprintf(out_stream,"Active space:\n");
     fprintf(out_stream,"Number of alpha electrons         %d\n",n_a);
@@ -1868,6 +1952,8 @@ int cdas_par::write_info(int n_a, int n_b, int n_o, int mult){
     fprintf(out_stream,"_____________________Starting_CDAS_PT2_calculations____________________\n\n");
     
     fprintf(out_stream,"Number of states                  %d\n",cas->n_s );
+    cas->write_blocks();
+    if(cas->spin_blocks.size()==0){
     fprintf(out_stream,"State multiplicity                %d " ,mult);
     if(mult==1) fprintf(out_stream,"(singlet)\n");
     if(mult==2) fprintf(out_stream,"(doublet)\n");
@@ -1875,6 +1961,7 @@ int cdas_par::write_info(int n_a, int n_b, int n_o, int mult){
     if(mult==4) fprintf(out_stream,"(quadruplet)\n");
     if(mult >4) fprintf(out_stream,"(high-spin)\n");
     if(mult==0) fprintf(out_stream,"(all)\n");
+    }
     fprintf(out_stream,"\n");
     fprintf(out_stream,"Active space:\n");
     fprintf(out_stream,"Number of alpha electrons         %d\n",n_a);
@@ -2043,7 +2130,9 @@ int dsrg_par::write_info(int n_a, int n_b, int n_o, int mult){
     fprintf(out_stream,"_____________________Starting_DSRG_PT2_calculation_____________________\n\n");
 
     fprintf(out_stream,"Number of states                  %d\n",cas->n_s);
+    cas->write_blocks();
     if(!sa) fprintf(out_stream,"Selected root (state-specific)    %d\n",root);
+    if(cas->spin_blocks.size()==0)
     fprintf(out_stream,"State multiplicity                %d\n",mult);
     fprintf(out_stream,"\n");
     fprintf(out_stream,"Active space:\n");
@@ -2599,6 +2688,12 @@ std::vector<int> molecule_read_by_inp_par(molecule * M, inp_par * P){
         if(mc)Mf[i].active_space_read(P->rhf.y,1-P->cas.y,ci_alloc);
         else
             Mf[i].STATES_set_zero();
+        
+        if((s>1)&&(Mf[i].act_mult.size()>1)){
+            fprintf(out_stream,"ERROR: a list of mult is not supported for N_MOL>1\n");
+            exit(EXIT_FAILURE);
+        }
+        if((s==1)&&mc)P->cas.set_spin_blocks(Mf[i].act_mult,Mf[i].n_act_el_alp[0],Mf[i].n_act_el_bet[0],Mf[i].n_act_orb[0]);
         
     }
     fprintf(out_stream,"_______________________________________________________________________\n\n");

@@ -10,6 +10,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <iomanip>
+#include <iostream>
 #include <memory>
 #include <string>
 #include <system_error>
@@ -119,6 +121,34 @@ static void remove_npdm_fragments(const MovingEnvironment<SU2, double, double> &
     }
 }
 
+// Scale a raw N-body density to its exact trace, n_elec (n_elec-1) .. (n_elec-N+1) after the
+// callers' sqrt(2)^N. The trace runs over the elements raw[x0..x_{N-1},x_{N-1}..x0].
+static void rescale_npdm(double *raw, int n, int N, int n_elec) {
+    size_t len = 1; // n^N
+    double exact = 1.0;
+    for (int k = 0; k < N; k++) {
+        len *= (size_t)n;
+        exact *= n_elec - k;
+    }
+    double tr = 0.0;
+    for (size_t x = 0; x < len; x++) {
+        size_t rev = 0; // x with its N orbital indices in reverse order
+        size_t y = x;
+        for (int k = 0; k < N; k++) {
+            rev = rev * n + y % n;
+            y /= n;
+        }
+        tr += raw[x * len + rev];
+    }
+    tr *= std::pow(2.0, 0.5 * N);
+    std::cout << "Rescale RDM: " << N << "-body trace " << std::setprecision(10) << tr << " -> "
+              << exact << std::endl;
+    const double f = exact / tr;
+#pragma omp parallel for schedule(static)
+    for (size_t i = 0; i < len * len; i++)
+        raw[i] *= f;
+}
+
 // One root pair's spin-summed N-body density in block2's lattice order, from one general-NPDM
 // Expect sweep on transient single-root extracts. The result is unscaled (block2's convention);
 // callers apply sqrt(2)^N and their own gathers. tag names the environment and the scratch.
@@ -218,6 +248,10 @@ std::shared_ptr<GTensor<double>> nopt_block2::npdm_lattice(dmrgci_engine &e, int
         assert_stack_clean(tag); // the Expect sweep must leave the LIFO stacks as it found them
     }
 
+    // A transition density has trace 0, and with fewer than N electrons the density is zero.
+    if (e.cfg.high_s_rdm_rescale == DMRG_WARM_ON && e.twos > 0 && bra_state == ket_state &&
+        e.n_elec >= N)
+        rescale_npdm(acc->data->data(), n, N, e.n_elec);
     return acc;
 }
 
@@ -229,7 +263,7 @@ std::shared_ptr<GTensor<double>> nopt_block2::npdm_lattice(dmrgci_engine &e, int
 void block2_casci_wrap::G2_calc_diag(double *G) {
     dmrgci_engine &e = *impl_;
     require_solved(e, "G2_calc_diag");
-    dmrg_log_guard log(false);
+    dmrg_log_guard log(false, e.log_label, e.log_last);
     host_threads_guard htg;
     const int n = e.n_act;
     const size_t blk = (size_t)n * n * n * n;
@@ -283,7 +317,7 @@ void block2_casci_wrap::G3_calc_diag(double *G3, int state) {
                 e.n_s);
         exit(EXIT_FAILURE);
     }
-    dmrg_log_guard log(false);
+    dmrg_log_guard log(false, e.log_label, e.log_last);
     host_threads_guard htg;
     const int n = e.n_act;
     const size_t blk6 = (size_t)n * n * n * n * n * n;
@@ -358,8 +392,8 @@ build_caa_mpo(const std::vector<typename SU2::pg_t> &gorbsym, const double *Tp,
 // perturbative-compression fit; the Tbra operator becomes the expectation MPO on that
 // intermediate (Forte's argument swap, mathematically symmetric). Compression-approximate: the
 // intermediate is truncated to bond dim h2caa_m (auto 2m); the compressed side is Tket (amplitude),
-// the same physical side Forte compresses under the cert leg convention. The NOPT MPS is not
-// singlet-embedded, so the recoupling channels are the quanta of the operator+target SU2 sum
+// the same physical side Forte compresses under the cert leg convention. Assumes a state without
+// singlet embedding: the recoupling channels are the quanta of the operator+target SU2 sum
 // (one for a singlet reference, S+-1/2 otherwise). Active legs arrive in the frozen lattice
 // basis; only the Fiedler reorder is applied here (the caller owns the U_loc rotation).
 void block2_casci_wrap::h2caa_overlap(const double *Tbra, const double *Tket, int np,

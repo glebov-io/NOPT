@@ -120,6 +120,7 @@ void gno_ensemble(CAS_engine * CAS, cdas_par * cdas, int loc_realized, const dou
         {
             std::vector<double> G3_i(n6, 0.0);
             for(int i=0;i<n_s;i++){
+                if(w_ens[i]==0.0)continue;
                 CI->G3_calc_diag(G3_i.data(), i);
                 cblas_daxpy((int)n6, w_ens[i], G3_i.data(),1, G3_acc.data(),1);
             }

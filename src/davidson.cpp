@@ -16,16 +16,22 @@ inline double ED_with_shift(double E, double edshift){
         
 }
 
-aldet_davidson_wf::aldet_davidson_wf(aldet_data * ext_C, int ext_max_n_vec){
+aldet_davidson_wf::aldet_davidson_wf(aldet_data * ext_C, int ext_max_n_vec)
+    : aldet_davidson_wf(ext_C, ext_max_n_vec, ext_C->mult, 0, ext_C->n_states[0]){}
+
+aldet_davidson_wf::aldet_davidson_wf(aldet_data * ext_C, int ext_max_n_vec, int mult, int ext_first, int ext_count){
 
     
     // 1. copy external variables
     C         = ext_C        ;
     max_n_vec = ext_max_n_vec;
+    first     = ext_first    ;
+    count     = ext_count    ;
         
     // 2. initialize internal aldet data
     // 2.a. initialize
-    V.get_dim(C->n_act, C->na, C->nb, 1, C->mult, C->print_number);
+    V.get_dim(C->n_act, C->na, C->nb, 1, mult, C->print_number);
+    V.check_mult(count);
     V.init_zero_vec(max_n_vec,0);
     // 2.b set references
     V.simple_import_data(C->act_INTS_AA, C->act_INTS_AB, C->F_act_A, C->E_core);
@@ -94,7 +100,7 @@ int aldet_davidson_wf::H_mult_lb(int n){
     return t_H_lb;
 }
 
-int aldet_davidson_wf::n_s(){return C->n_states[0];}
+int aldet_davidson_wf::n_s(){return count;}
 
 double * aldet_davidson_wf::Hv()          {return V.Hv         ;}
 double * aldet_davidson_wf::Hv_i()        {return nullptr      ;}
@@ -127,9 +133,10 @@ int aldet_davidson_wf::calc_H_S_bf(double * H_bf, double * S_bf, int n){
 int aldet_davidson_wf::read_states(){
     
     int n_st =n_s();
+    int n_total =C->n_states[0];
     for(int i=0;i<V.Nd;i++)
     for(int j=0;j<n_st;j++)
-        V.coef[0][i*max_n_vec+j]=C->coef[0][i*n_st+j];
+        V.coef[0][i*max_n_vec+j]=C->coef[0][i*n_total+first+j];
     V.spin_project(V.coef[0], n_st, max_n_vec);
     
     V.transpose_ci(0);
@@ -242,28 +249,29 @@ int aldet_davidson_wf::export_roots(double * x, int n_s, int print, double * E) 
         for(int i=0; i<n_s; i++)V.E_states[0][i]=E[i];
         fprintf(out_stream,"\n\nCAS_CI WaveFunctions:\n\n");
     }
-    V.print_states(0,n_s,print);
+    V.print_states(0,n_s,print,first);
     
     fflush(out_stream);
     
     
-    //export roots to the external storage
+    //export roots to the external storage, only the columns of this block
+    int n_total =C->n_states[0];
     
     // V.spin_project(x, n_s, n_s);
     for(int i=0;i<C->Nd;i++)
         for(int j=0;j<n_s;j++)
-            C->coef[0][i*n_s+j]=x[i*n_s+j];
+            C->coef[0][i*n_total+first+j]=x[i*n_s+j];
     
     for(int i=0;i<n_s;i++)
-        C->E_states[0][i]=E[i];
+        C->E_states[0][first+i]=E[i];
     for(int i=0;i<n_s;i++)
-        C->S2[0][i]=V.S2[0][i];
+        C->S2[0][first+i]=V.S2[0][i];
     if(LINEAR)
     for(int i=0;i<n_s;i++)
-        C->L2[0][i]=V.L2[0][i];
+        C->L2[0][first+i]=V.L2[0][i];
     if(LINEAR)
     for(int i=0;i<n_s;i++)
-        C->P[0][i]=V.P[0][i];
+        C->P[0][first+i]=V.P[0][i];
         
     
     // C->symmetrization(0);
@@ -634,9 +642,15 @@ int davidson_solver::copy_dav_par(dav_par dav){
     
 int davidson_solver::set_par(aldet_data * ext_C, dav_par dav){
     
+    return set_par(ext_C, dav, ext_C->mult, 0, ext_C->n_states[0]);
+    
+}
+
+int davidson_solver::set_par(aldet_data * ext_C, dav_par dav, int mult, int first, int count){
+    
     copy_dav_par(dav);
 
-    wf = std::make_unique<aldet_davidson_wf>(ext_C, max_n_vec);
+    wf = std::make_unique<aldet_davidson_wf>(ext_C, max_n_vec, mult, first, count);
     
     alloc_work_space();
     

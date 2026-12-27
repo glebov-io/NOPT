@@ -12,6 +12,9 @@
 # include "CAS.h"
 # include "timer.h"
 
+# include <algorithm>
+# include <vector>
+
 
 # define max(a,b)  (((a)<(b))?(b):(a))
 
@@ -643,7 +646,27 @@ int QDPT2(molecule * M, xmc_par * xmc, char * job_name){
     
     
     fprintf(out_stream,"\n\nDipole CAS:\n");
-    PrintDipole(d_x, d_y, d_z, n_s);
+    if(xmc->cas->spin_blocks.size()==0)
+        PrintDipole(d_x, d_y, d_z, n_s);
+    else{
+        // the initial states are stored block after block; the table is a copy in the order of E(CAS)
+        std::vector<int> p(n_s);
+        for(int i=0;i<n_s;i++)p[i]=i;
+        std::stable_sort(p.begin(),p.end(),[&](int i, int j){return H01[i*n_s+i]<H01[j*n_s+j];});
+        
+        fprintf(out_stream,"Initial states in the order of E(CAS): ");
+        for(int i=0;i<n_s;i++)fprintf(out_stream," %d",p[i]);
+        fprintf(out_stream,"\n");
+        
+        std::vector<double> x(n_s*n_s), y(n_s*n_s), z(n_s*n_s);
+        for(int i=0;i<n_s;i++)
+        for(int j=0;j<n_s;j++){
+            x[i*n_s+j]=d_x[p[i]*n_s+p[j]];
+            y[i*n_s+j]=d_y[p[i]*n_s+p[j]];
+            z[i*n_s+j]=d_z[p[i]*n_s+p[j]];
+        }
+        PrintDipole(x.data(), y.data(), z.data(), n_s);
+    }
     
     CAS_engine CAS;
     //CAS.init set CI coef to 0, so it must be stored somewhere else

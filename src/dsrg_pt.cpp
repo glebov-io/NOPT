@@ -243,6 +243,7 @@ int SA_DSRG_PT2(molecule * M, dsrg_par * dsrg, char * job_name){
         double wsum=0.0; for(int t=0;t<ns;t++) wsum += CAS.wstate_actual[t];
         for(int t=0;t<ns;t++){
             const double w = CAS.wstate_actual[t]/wsum;
+            if(w==0.0) continue;
             CAS.CI->G3_calc_diag(G3_semi.data(), t);
 #pragma omp parallel for schedule(static)
             for(long i=0;i<(long)na6;i++) G3_avg[i] += w*G3_semi[i];

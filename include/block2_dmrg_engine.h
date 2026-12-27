@@ -51,7 +51,9 @@ struct dmrgci_engine {
     // twos = 2S (total spin) drives the spin-adapted SU2 solve; twosz = 2*M_S = na-nb is the
     // projection the determinant read-out expands to, so it matches the native (aldet) M_S.
     int n_act, n_elec, twos, twosz, mult, n_s, print_number;
-    SU2 target;                       // active-space symmetry sector (C1: pg = 0)
+    const bool embedded;              // S > 0 state coupled to a singlet with the spin on left_edge
+    SU2 target;                       // symmetry sector of the solve, left_edge included (C1: pg = 0)
+    SU2 left_edge;                    // quantum number left of the first site; vacuum unless embedded
     std::vector<uint8_t> orbsym;      // per-orbital irrep; C1 -> all 0 (set in set_act_rep_num)
     std::vector<double> E_states;     // per-state energies (returned by E_states_ptr)
     bool storage_ready = false;       // has init_state_storage run?
@@ -105,6 +107,10 @@ struct dmrgci_engine {
     int snap_set = -1;
     bool dressed_mpo = false;
 
+    const int first_state;            // number of root 0 in the state list of the run
+    const std::string log_label;      // spin part of the sweep-log names; empty when the run has one mult
+    std::string log_last;             // sweep log of the last solve; the density sweeps append to it
+
     const int engine_id = next_dmrg_engine_id(); // MPS tag namespace of this engine
     int solve_count = 0;                        // macro-iteration index -> unique MPS tag
     int last_n_sweeps = 0;                      // sweeps actually run in the last solve
@@ -130,10 +136,13 @@ struct dmrgci_engine {
     bool last_converged = false;                // max-over-roots |dE| below the stop tolerance
 
     dmrgci_engine(int n_act_, int n_elec_, int twos_, int twosz_, int mult_, int n_s_,
-                  int print_number_, const dmrg_par &c)
+                  int print_number_, const dmrg_par &c, int first_state_, const std::string &log_label_)
         : cfg(c), n_act(n_act_), n_elec(n_elec_), twos(twos_), twosz(twosz_), mult(mult_),
-          n_s(n_s_), print_number(print_number_), target(n_elec_, twos_, 0), orbsym(n_act_, 0),
-          E_states(n_s_, 0.0) {}
+          n_s(n_s_), print_number(print_number_),
+          embedded(c.singlet_embedding == DMRG_WARM_ON && twos_ > 0),
+          target(embedded ? SU2(n_elec_ + twos_ % 2, 0, 0) : SU2(n_elec_, twos_, 0)),
+          left_edge(embedded ? SU2(twos_ % 2, twos_, 0) : SU2(0)), orbsym(n_act_, 0),
+          E_states(n_s_, 0.0), first_state(first_state_), log_label(log_label_) {}
 };
 
 // -------------------------- shared block2-backend helpers ----------------------------------
@@ -196,6 +205,9 @@ extract_root_single(dmrgci_engine &e, int st, const std::string &xtag, const std
 // last_iter + 2 unless the input overrides it).
 inline constexpr int DMRG_ONEDOT_TAIL = 2;
 
+// A MultiMPSInfo of the engine's target and left edge with the full FCI envelope.
+std::shared_ptr<MultiMPSInfo<SU2>> new_multi_mps_info(const dmrgci_engine &e);
+
 // Reload the retained MultiMPS of e.mps_info->tag fresh from disk: after any solve the in-memory
 // copy is a shell whose StateInfos dangle, so the on-disk copy is the authoritative one.
 void reload_retained_mps(dmrgci_engine &e);
@@ -203,8 +215,8 @@ void reload_retained_mps(dmrgci_engine &e);
 // Put the MPS back into a two-site center after a one-site tail and persist its structural record.
 void adjust_mps_two_dot(dmrgci_engine &e);
 
-// Move a one-site end-centered MPS to the other end so a bra and a ket share a center: a lossless
-// gauge sweep at the MPS's own bond dimension. Modifies the MPS it is given.
+// Move a one-site end-centered MPS to the other end so a bra and a ket share a center: a gauge sweep
+// at the MPS's own bond dimension, lossless for a singlet or embedded state. Modifies its argument.
 void align_one_dot_center(dmrgci_engine &e, const std::shared_ptr<MPS<SU2, double>> &mps,
                           int target);
 

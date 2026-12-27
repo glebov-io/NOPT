@@ -95,8 +95,9 @@ static void drop_snapshot(dmrgci_engine &e) {
 } // namespace
 
 // Move a one-site end-centered MPS to the other end so bra and ket share a center (the
-// MovingEnvironment constructor asserts they agree). Lossless gauge sweep at the MPS's own bond
-// dimension; the one-dot restriction of block2's DMRGDriver::align_mps_center.
+// MovingEnvironment constructor asserts they agree). A gauge sweep at the MPS's own bond dimension,
+// lossless for a singlet or embedded state; the one-dot restriction of block2's
+// DMRGDriver::align_mps_center.
 void nopt_block2::align_one_dot_center(dmrgci_engine &e,
                                        const std::shared_ptr<MPS<SU2, double>> &mps, int target) {
     if (mps->center == target) return;
@@ -281,6 +282,7 @@ void block2_casci_wrap::PT2_import_data(double * ext_T3,
     double const_total = g0 + ext_T0;
     
     import_dressed_operator(g1.data(), g2.data(), g3.data(), const_total);
+    std::vector<double>().swap(g3);   // n_act^6 numbers the finished operator does not need
     
     
     return;

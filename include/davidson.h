@@ -90,10 +90,13 @@ class aldet_davidson_wf final : public davidson_wf {
     // aldet_data * V_m;  // inner aldet workspace multiple task
     double * H_lb_d   = nullptr;
     int max_n_vec;
+    int first;            // the block of states solved for: columns first..first+count-1 of C
+    int count;
     
     
     public:
         aldet_davidson_wf(aldet_data * ext_C, int ext_max_n_vec);
+        aldet_davidson_wf(aldet_data * ext_C, int ext_max_n_vec, int mult, int ext_first, int ext_count);
     
         void init_internal() override;
         
@@ -270,6 +273,7 @@ class davidson_solver
         davidson_solver();
         int copy_dav_par(dav_par dav);
         int set_par    (aldet_data     * ext_C, dav_par dav);
+        int set_par    (aldet_data     * ext_C, dav_par dav, int mult, int first, int count);
         int set_par_rel(aldet_rel_data * ext_C, dav_par dav);
         int alloc_work_space();
         int set_par_m(aldet_data * ext_C, dav_par dav,int ext_n_CI);

@@ -26,14 +26,6 @@ inline void spin_parity_project(double * c, int N, int ncol, int ld, double sym_
     }
 }
 
-// Number of CSFs (spin eigenfunctions) with spin S = two_s/2 for N electrons in n orbitals (Weyl-Paldus formula); every
-// determinant space with |Ms| <= S holds exactly this many states of that spin.
-inline double spin_n_csf(int n, int N, int two_s){
-    if(two_s < 0 || (N - two_s) % 2) return 0;
-    auto binom = [](int a, int b){ return (b < 0 || b > a) ? 0.0 : std::round(std::tgamma(a + 1.0) / std::tgamma(b + 1.0) / std::tgamma(a - b + 1.0)); };
-    return std::round((two_s + 1.0) / (n + 1.0) * binom(n + 1, (N - two_s) / 2) * binom(n + 1, (N + two_s) / 2 + 1));
-}
-
 // Full spin projection (dav_par::spin_proj) in the determinant space of V, Ms = (na-nb)/2, onto S = (mult-1)/2.
 // S^2 = S+ S- + Sz^2 - Sz, S- = sum_t b+_t a_t maps into the (na-1, nb+1) string space with the signs of
 // aldet_data::calc_spin_matr, S+ is its transpose. The Lowdin projector

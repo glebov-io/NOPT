@@ -76,6 +76,7 @@ class molecule
         int * n_states;
         int n_cor_orb;
         int * n_cor_orb_f;
+        std::vector<int> act_mult; //mult of $ACT_SPACE as read; CI[0].mult is 0 if there are several
         
         int reorder;
         std::vector<int> a_num; //active orbitals numbers for reordering

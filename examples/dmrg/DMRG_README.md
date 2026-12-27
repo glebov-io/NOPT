@@ -105,6 +105,10 @@ Default shown in parentheses.
   small-`m` / moderate-`K` runs: AD and the full B are stored explicitly (conj-free middle
   transform) at roughly +40% operator-stack memory. `off` = the memory-lean stock rule, deriving
   them by transpose. Absent = auto, by a threshold on `K^2*m^2` (`K` = active orbitals).
+- **singlet_embedding** *(on)* — states with S > 0 are solved as a singlet: a fictitious spin S at
+  the left end of the lattice is coupled to the active space. `on | off`. No effect on singlets.
+- **high_s_rdm_rescale** *(off)* — scale the 1-, 2- and 3-RDMs of states with S > 0 to their exact
+  traces. `on | off`. Of use only with `singlet_embedding=off` (see the hints).
 
 ### Localization & ordering
 
@@ -156,12 +160,25 @@ Default shown in parentheses.
 
 - **CAS-SCF must be state-averaged (`method=1`, the default).** Separate minimization needs a
   2-RDM per state; the DMRG backend only forms their average. It is also not well defined here:
-  block2 solves the state-averaged roots in one shared renormalized basis, so the individual
+  block2 solves the roots of one spin in one shared renormalized basis, so the individual
   roots are not variational and minimizing orbitals against them separately is not a stationary
   point of anything. `method != 1` with `cisolver=dmrg` is rejected.
+- **States of different spin (`mult=1 3`, `n_s=3 2`): each spin has its own basis of size `m`** and
+  its own sweep logs, such as `dmrg/NAME_dmrg_scf_mult3_0.log`. Weights must be equal inside a spin;
+  between spins they are free, 0 included. See `examples/spin_proj/SPIN_PROJ_README.md`.
+- **States with S > 0 and `singlet_embedding=off`.** When `m` truncates, the density sweeps lose part
+  of the norm of the state, so the RDMs miss electrons and the printed energies are too high.
+  `high_s_rdm_rescale=on` restores the electron count and, for a single root, most of the energy; the
+  RDMs themselves, and with them dipoles and PT energies, stay as inaccurate as before. With embedding
+  the norm is kept. At equal `m` the two forms are different approximations: embedding usually gives
+  the better CAS energies, PT energies at small `m` can be better or worse. They agree at large `m`.
 
 ### Known problems
 
+- **A solve can miss a state** and give the next one instead. It starts from a random MPS, and a state lost in
+  the first sweeps is often, but not always, found again later. This was seen mostly in small active spaces
+  with canonical orbitals and a small `m`; there embedding can make it more frequent. `localize=pm` or a larger
+  `m` helps. If in doubt, repeat the run: every run has another random start.
 - **Small `extract_m` corrupts the determinant dump.** Setting `extract_m` > 0 compresses the
   converged MPS before enumerating determinants; if `extract_m` ≪ `m` the compression is lossy
   and, in certain systems, can trigger a segfault on the block2 side. The default (`0`) does not

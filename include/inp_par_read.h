@@ -119,6 +119,8 @@ class dmrg_par // settings for the DMRG (block2) CI backend; see $DMRG group
         int    h2caa_m;          // compressed-intermediate bond dim for the DSRG h2caa overlap (0 = auto: 2m)
         int    low_m_opt;        // MPO simplification rule (dmrg_lowm_kind): on = store AD/full B explicitly
                                  //   (faster solve, ~+40% operator stack) | off = transpose-lean | auto by K^2*m^2
+        int    singlet_embedding;  // solve S > 0 states in singlet-embedded form (dmrg_warm_kind): off | on
+        int    high_s_rdm_rescale; // scale the RDMs of S > 0 states to their exact traces (dmrg_warm_kind): off | on
 
         dmrg_par();
         int read_group(char * inp);
@@ -151,6 +153,13 @@ class avas_par
 
 };
 
+// States of one spin in a state-averaged run.
+struct spin_block
+{
+    int mult;
+    int n_s;
+};
+
 class cas_par
 {
     public:
@@ -179,6 +188,9 @@ class cas_par
         //states
         int n_s;
         
+        std::vector<int> n_s_list;           // n_s as read: one number per mult of $ACT_SPACE
+        std::vector<spin_block> spin_blocks; // states are stored block after block; empty = one mult
+        
         std::vector<double> w_state;
         int w_state_type;// 0 - read, 1 - all eq to 1, 2 - separated by symmetry ir.rep.
         std::vector<std::vector<double>> w_state_by_rep;
@@ -203,7 +215,9 @@ class cas_par
         int read_line(char * inp); 
         int w_linear_read_line(char * line);
         int w_state_by_rep_read(char * inp);
+        int set_spin_blocks(const std::vector<int> & mult, int n_a, int n_b, int n_o);
         int write_info(int n_a, int n_b, int n_o, int n_c, int mult);
+        int write_blocks();        // the "of multiplicity" lines; nothing for one mult
         ~cas_par();
     
 };

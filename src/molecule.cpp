@@ -863,6 +863,7 @@ int molecule::active_space_read(int warning, int read_states, int ci_alloc){
         n_act_el_bet[0] = 0;
         n_act_orb   [0] = 0;
         mult=1;
+        act_mult.assign(1,mult);
         read_CI[0]=0;
         CI[0].get_dim(n_act_orb[0],n_act_el_alp[0], n_act_el_bet[0], 2, mult, print_number, ci_alloc);//two sets are needed for CASSCF
         CI[0].n_states[0]=0;
@@ -874,7 +875,9 @@ int molecule::active_space_read(int warning, int read_states, int ci_alloc){
         n_act_el_alp[0] = kw_to_i(line, n_alp_kw, 0);
         n_act_el_bet[0] = kw_to_i(line, n_bet_kw, 0);
         n_act_orb   [0] = kw_to_i(line, n_act_kw, 0);
-        mult = kw_to_i(line, mult_kw, 1);
+        kw_to_i_list(&act_mult, line, mult_kw);
+        if(act_mult.size()==0)act_mult.push_back(1);
+        mult = act_mult.size()==1 ? act_mult[0] : 0;
         print_number = kw_to_i(line, print_number_kw, CAS_PRINT_NUMBER_DEFAULT);
         CI[0].get_dim(n_act_orb[0],n_act_el_alp[0], n_act_el_bet[0], 2, mult, print_number, ci_alloc);//two sets are needed for CASSCF
         CI[0].n_states[0]=0;

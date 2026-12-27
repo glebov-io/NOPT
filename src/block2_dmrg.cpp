@@ -281,10 +281,11 @@ using namespace nopt_block2;
 
 // struct dmrgci_engine (all block2 state) + host_threads_guard live in block2_dmrg_engine.h.
 
-// Exact energy of the stored MPS for one root: that root's 2-RDM (and its 1-RDM partial trace)
-// contracted with the integrals the solver used. block2's sweep energy is the Davidson eigenvalue of
-// the untruncated center, not the energy of the stored bond-M MPS. `d2` must still be in the
-// solver's lattice-ordered, localized basis, i.e. before ensure_2rdm un-permutes and delocalizes it.
+// Energy of the stored MPS for one root: that root's 2-RDM (and its 1-RDM partial trace) contracted
+// with the integrals the solver used; exact unless the density sweep truncates (S > 0, not embedded).
+// block2's sweep energy is the Davidson eigenvalue of the untruncated center, not the energy of the
+// stored bond-M MPS. `d2` must still be in the solver's lattice-ordered, localized basis, i.e. before
+// ensure_2rdm un-permutes and delocalizes it.
 static double rdm_energy(const dmrgci_engine &e, const double *d2) {
     const int n = e.n_act;
     const double inv = 1.0 / (e.n_elec - 1);
@@ -339,7 +340,7 @@ std::shared_ptr<MPS<SU2, double>> nopt_block2::extract_root_single(dmrgci_engine
 void nopt_block2::ensure_2rdm(dmrgci_engine &e) {
     if (e.d2_valid)
         return;
-    dmrg_log_guard log(false);
+    dmrg_log_guard log(false, e.log_label, e.log_last);
     host_threads_guard htg;
     const int n = e.n_act;
     const size_t blk = (size_t)n * n * n * n;
@@ -452,7 +453,7 @@ void nopt_block2::ensure_2rdm(dmrgci_engine &e) {
 static void ensure_dm_full(dmrgci_engine &e) {
     if (e.dmfull_valid)
         return;
-    dmrg_log_guard log(false);
+    dmrg_log_guard log(false, e.log_label, e.log_last);
     host_threads_guard htg;
     const int n = e.n_act;
     const size_t blk = (size_t)n * n;
@@ -508,14 +509,21 @@ static void ensure_dm_full(dmrgci_engine &e) {
     assert_stack_clean("full 1-RDM read");
 }
 
+std::shared_ptr<MultiMPSInfo<SU2>> nopt_block2::new_multi_mps_info(const dmrgci_engine &e) {
+    auto info = std::make_shared<MultiMPSInfo<SU2>>(e.mpo->n_sites, e.hamil->vacuum,
+                                                    std::vector<SU2>{e.target}, e.mpo->basis,
+                                                    /*init_fci=*/false);
+    info->set_bond_dimension_fci(e.left_edge, e.hamil->vacuum);
+    return info;
+}
+
 // Reload the retained MultiMPS fresh from disk for a warm restart. Post-solve the in-memory MultiMPS
 // is a partially-deallocated shell whose StateInfos dangle into freed stack memory; the on-disk copy
 // is authoritative. load_data/load_mutable reallocate every StateInfo/SparseMatrixInfo on the heap,
 // rebuilt against the current MPO basis.
 void nopt_block2::reload_retained_mps(dmrgci_engine &e) {
     const std::string tag = e.mps_info->tag;
-    auto info = std::make_shared<MultiMPSInfo<SU2>>(e.mpo->n_sites, e.hamil->vacuum,
-                                                    std::vector<SU2>{e.target}, e.mpo->basis);
+    auto info = new_multi_mps_info(e);
     info->tag = tag;
     info->load_mutable();
     auto mps = std::make_shared<MultiMPS<SU2, double>>(info);
@@ -591,7 +599,9 @@ static bool rotate_retained_mps(dmrgci_engine &e) {
     // Unitary propagation should preserve per-root norms. Negated rather than `> 1e-3` so a non-finite
     // norm falls back too: every comparison with NaN is false, so `fabs(NaN) > 1e-3` would accept it.
     if (!(std::fabs(res.norm2 - 1.0) <= 1e-3)) {
-        fprintf(out_stream, "  warm-start: rotation norm^2=%.6f drifted -> cold fallback\n", res.norm2);
+        const std::string spin = e.log_label.empty() ? "" : " mult=" + std::to_string(e.mult) + ",";
+        fprintf(out_stream, "  warm-start:%s rotation norm^2=%.6f drifted -> cold fallback\n",
+                spin.c_str(), res.norm2);
         return false;
     }
     return true; // rotated MPS in place; benign success is silent (keeps the CASSCF table clean)
@@ -902,7 +912,7 @@ static bool empty_envelope(const MPSInfo<SU2> &info) {
 
 int block2_casci_wrap::solve(int, int, bool use_prev_guess) {
     dmrgci_engine &e = *impl_;
-    dmrg_log_guard log(true); // block2's sweep output for this solve only
+    dmrg_log_guard log(true, e.log_label, e.log_last); // block2's sweep output for this solve only
     host_threads_guard htg;
     assert_stack_clean("solve entry"); // block2 LIFO stacks must be empty between macro-iterations
     e.d2_valid = false; // new wavefunction -> any cached 2-RDM is stale
@@ -966,8 +976,7 @@ int block2_casci_wrap::solve(int, int, bool use_prev_guess) {
         if (e.mps_info != nullptr)
             remove_tag_files(e.mps_info->tag);
         Random::rand_seed(e.cold_seed);
-        e.mps_info = std::make_shared<MultiMPSInfo<SU2>>(e.mpo->n_sites, e.hamil->vacuum,
-                                                         std::vector<SU2>{e.target}, e.mpo->basis);
+        e.mps_info = new_multi_mps_info(e);
         // unique per engine and macro-iteration
         e.mps_info->tag = "w" + std::to_string(e.engine_id) + "_work_" +
                           std::to_string(e.solve_count++);
@@ -1065,8 +1074,8 @@ int block2_casci_wrap::solve(int, int, bool use_prev_guess) {
                      (std::isnan(e.last_sweep_dE) || e.last_sweep_dE > e.cfg.sweep_tol);
 
     // Close with one-site sweeps at zero noise, tolerance zero. The center move is an exact gauge
-    // transformation only for a single root (density-matrix rank <= M); SA roots share a renormalized
-    // basis, so for n_s > 1 the tail truncates. Zero noise is a correctness condition, not tuning:
+    // transformation only for one root of a singlet or embedded state (rank <= M); SA roots share a
+    // renormalized basis, so for n_s > 1 the tail truncates. Zero noise is a correctness condition:
     // block2's perturbative noise raises the density-matrix rank. Tolerance zero because block2
     // compares against the previous history entry, a two-site value measuring a different quantity.
     if (DMRG_ONEDOT_TAIL > 0) {
@@ -1175,12 +1184,13 @@ void block2_casci_wrap::calc_DMB(double *, int, int) {
 std::shared_ptr<MPS<SU2, double>>
 nopt_block2::compress_single_mps(dmrgci_engine &e, const std::shared_ptr<MPS<SU2, double>> &ket,
                     int target_m, const std::string &ctag) {
-    dmrg_log_guard log(false); // the fit sweeps go to the solve's log
+    dmrg_log_guard log(false, e.log_label, e.log_last); // the fit sweeps go to the solve's log
     std::shared_ptr<MPO<SU2, double>> impo = std::make_shared<IdentityMPO<SU2, double>>(e.hamil);
     impo = std::make_shared<SimplifiedMPO<SU2, double>>(impo, std::make_shared<Rule<SU2, double>>());
 
     auto binfo = std::make_shared<MPSInfo<SU2>>(e.mpo->n_sites, e.hamil->vacuum, e.target,
-                                                e.mpo->basis);
+                                                e.mpo->basis, /*init_fci=*/false);
+    binfo->set_bond_dimension_fci(e.left_edge, e.hamil->vacuum);
     binfo->set_bond_dimension((ubond_t)target_m);
     binfo->tag = ctag;
     auto bra = std::make_shared<MPS<SU2, double>>(e.mpo->n_sites, ket->center, ket->dot);

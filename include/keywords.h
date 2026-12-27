@@ -103,6 +103,8 @@ extern vector<const char *>dmrg_extract_m_kw         ;
 extern vector<const char *>dmrg_extract_cutoff_kw    ;
 extern vector<const char *>dmrg_h2caa_m_kw           ;
 extern vector<const char *>dmrg_low_m_opt_kw         ;
+extern vector<const char *>dmrg_singlet_embedding_kw ;
+extern vector<const char *>dmrg_high_s_rdm_rescale_kw;
 extern vector<const char *>avas_group_start      ;
 extern vector<const char *>avas_group_end        ;
 extern vector<const char *>avas_atoms_kw         ;
@@ -240,6 +242,12 @@ int kw_to_s_w_def(char ** name, char * inp, vector<const char *> keywords, char 
 int kw_to_s_v(std::vector<char*>* name, char * inp, vector<const char *> keywords, int n);
 
 int kw_to_i_v(std::vector<int>*      c, char * inp, vector<const char *> keywords, int n);
+
+// Integers standing right after "=", separated by spaces or commas; the first other character ends the list.
+int kw_to_i_list(std::vector<int>*   c, char * inp, vector<const char *> keywords);
+
+// Numbers standing right after "=", separated by spaces, tabs or commas, up to a ';'; anything else stops the run.
+int kw_to_d_list(std::vector<double>* c, char * inp, vector<const char *> keywords);
 
 int kw_to_d_v(std::vector<double>*      c, char * inp, vector<const char *> keywords, int n);
 

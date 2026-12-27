@@ -70,17 +70,17 @@ public:
     // active-basis rotation the backend's RDMs still owe a consumer reading them outside the solve
     // basis. false means nothing is stored and U is left untouched.
     virtual bool report_rotation(std::vector<double>& U) const { return false; }
-    // State-average weights (n_s entries, positive; the backend normalizes by their sum) the
+    // State-average weights (n_s entries >= 0, not all 0; the backend normalizes by their sum) the
     // optimizer consumes the RDMs with. Only a backend that averages internally needs them; one that
     // hands back per-state RDMs ignores it.
     virtual void set_state_weights(const double* w, int n_s) {}
 
     // --- solve ---
-    // Encapsulates the full diagonalisation (aldet: copy_coef -> set_par -> H_diag_calc -> run).
-    // use_prev_guess: this solve continues from the previous solution -- the backend may snapshot
-    // that solution (state tracking) and/or reuse it as its starting guess. false marks an
+    // The full diagonalisation. The states may come in blocks of one spin, ascending in energy inside
+    // a block. use_prev_guess: this solve continues from the previous solution -- the backend may
+    // snapshot that solution (state tracking) and/or reuse it as its starting guess. false marks an
     // independent solve and forces a cold start.
-    // Returns an iteration/convergence count.
+    // Returns an iteration/convergence count, the largest over the blocks.
     virtual int solve(int primary, int read, bool use_prev_guess) = 0;
     
     

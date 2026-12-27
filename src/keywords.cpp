@@ -241,6 +241,8 @@ vector<const char *>dmrg_extract_m_kw{{"extract_m"}};
 vector<const char *>dmrg_extract_cutoff_kw{{"extract_cutoff"}};
 vector<const char *>dmrg_h2caa_m_kw{{"h2caa_m"}};
 vector<const char *>dmrg_low_m_opt_kw{{"low_m_opt"}};
+vector<const char *>dmrg_singlet_embedding_kw{{"singlet_embedding"}};
+vector<const char *>dmrg_high_s_rdm_rescale_kw{{"high_s_rdm_rescale"}};
 
 vector<const char *>avas_group_start{{"$avas"}};
 
@@ -853,6 +855,57 @@ int kw_to_i_v(std::vector<int>* c, char * inp, vector<const char *> keywords, in
     for(int i=0;i<n;i++){
         (*c)[i]=atoi(c_char[i]);
         delete[]c_char[i];
+    }
+    
+    return 1;
+}
+
+int kw_to_i_list(std::vector<int>* c, char * inp, vector<const char *> keywords){
+    
+    char* f;
+    char* s;
+    char* s_end;
+    c->resize(0);
+    f = key_word_find(inp,keywords);
+    if(f!=NULL){
+        if(strstr(f,"=")==NULL)failed_find_symbol(inp,keywords,'=');
+        s=strstr(f,"=")+1;
+        while(true){
+            while(s[0]==' '||s[0]==',')s++;
+            int v=strtol(s,&s_end,10);
+            if(s_end==s)break;
+            c->push_back(v);
+            s=s_end;
+        }
+        if(c->size()==0)c->push_back(0);// as kw_to_i reads a value that is not a number
+    }
+    
+    return 1;
+}
+
+int kw_to_d_list(std::vector<double>* c, char * inp, vector<const char *> keywords){
+    
+    char* f;
+    char* s;
+    char* s_end;
+    c->resize(0);
+    f = key_word_find(inp,keywords);
+    if(f!=NULL){
+        if(strchr(f,';')==NULL)failed_find_symbol(inp,keywords,';');
+        if(strstr(f,"=")==NULL)failed_find_symbol(inp,keywords,'=');
+        s=strstr(f,"=")+1;
+        while(true){
+            while(s[0]==' '||s[0]==','||s[0]=='\t')s++;
+            double v=strtod(s,&s_end);
+            if(s_end==s)break;
+            c->push_back(v);
+            s=s_end;
+        }
+        if(c->size()==0||s[0]!=';'){
+            fprintf(out_stream,"ERROR: expected a list of numbers that ends with ';', found \"%.20s\" in line:\n",s);
+            fprintf(out_stream,"       %s\n",inp);
+            exit(EXIT_FAILURE);
+        }
     }
     
     return 1;

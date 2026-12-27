@@ -1,14 +1,11 @@
 #pragma once
 //
 // aldet_casci_wrap — casci_solver adapter over NOPT's built-in determinant CI (aldet_data).
-//
-// Holds a NON-owning aldet_data* (the molecule owns the CI array) and a NON-owning
-// dav_par* (CAS_engine owns the Davidson parameters). It owns nothing: solve() spins up
-// a fresh local davidson_solver per call, exactly as the original CAS_engine::CI_calc did
-// (src/CAS.cpp:306) — a literal transcription, so behaviour is bit-identical to the
-// pre-refactor CI path. The determinant CI supports every capability, so all the
-// basis-change-gated operations are real forwards and supports_civec_rotation() is true.
+// Non-owning: the molecule holds the CI array, CAS_engine the Davidson parameters. solve() makes
+// a fresh davidson_solver per call, or one per spin block when the states have several spins.
+// Every capability is supported: the basis-change-gated operations are real forwards.
 
+#include <algorithm>        // std::max
 #include <vector>           // aldet.h/CI.h use std::vector but assume the includer pulls it in
 #include <cmath>            // std::sqrt
 
@@ -21,9 +18,11 @@ class aldet_casci_wrap final : public casci_solver {
     aldet_data* ci_;        // non-owning: lives in molecule
     dav_par*    par_;       // non-owning: CAS_engine's live Davidson parameters
     int         n_s_;       // CAS_engine::n_s, for copy_coef (matches the original literally)
+    std::vector<spin_block> blocks_;   // states are stored block after block; empty = one mult
 
 public:
-    aldet_casci_wrap(aldet_data* ci, dav_par* par, int n_s) : ci_(ci), par_(par), n_s_(n_s) {}
+    aldet_casci_wrap(aldet_data* ci, dav_par* par, int n_s, std::vector<spin_block> blocks)
+        : ci_(ci), par_(par), n_s_(n_s), blocks_(blocks) {}
     ~aldet_casci_wrap() override;   // out-of-line: anchors the vtable in the .cpp
 
     // --- configuration / lifecycle ---
@@ -57,9 +56,21 @@ public:
     }
 
 
-    // --- solve (transcription of CI_calc:306-314: fresh solver, set_par, H_diag, run) ---
+    // --- solve: fresh solver, set_par, run; block by block, returns the largest iteration count ---
+    // The copy into set 1 is made once, before any block overwrites its columns of set 0.
     int solve(int primary, int read, bool use_prev_guess) override {
         if (use_prev_guess) ci_->copy_coef(1, ci_, n_s_, 0, 0);
+        if (!blocks_.empty()) {
+            int n = 0, first = 0;
+            for (const spin_block& b : blocks_) {
+                davidson_solver dav;
+                dav.set_par(ci_, *par_, b.mult, first, b.n_s);
+                if (primary) fprintf(out_stream, "\n\nStates %d-%d, multiplicity %d", first, first + b.n_s - 1, b.mult);
+                n = std::max(n, dav.run(primary, read));
+                first += b.n_s;
+            }
+            return n;
+        }
         davidson_solver dav;
         dav.set_par(ci_, *par_);
         // dav.wf->H_diag_calc();

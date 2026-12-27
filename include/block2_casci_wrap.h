@@ -3,6 +3,7 @@
 // block2_casci_wrap — casci_solver backend driving an external block2 DMRG-CI
 
 #include <memory>
+#include <string>
 
 #include "casci_solver.h"
 #include "inp_par_read.h"   // dmrg_par
@@ -21,8 +22,9 @@ public:
     int n_act_;
 
     // active-space dims (from M->CI[0]) + DMRG config; inits the block2 runtime once.
+    // first_state: printed number of the first root. log_label: spin part of the sweep-log names.
     block2_casci_wrap(int n_act, int na, int nb, int mult, int n_s, int print_number,
-                      const dmrg_par& cfg);
+                      const dmrg_par& cfg, int first_state = 0, const std::string& log_label = "");
     ~block2_casci_wrap() override;
 
     // --- configuration / lifecycle ---

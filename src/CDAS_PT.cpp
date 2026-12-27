@@ -13,7 +13,7 @@
 # include "dmrg_log.h"         // per-solve block2 sweep log
 # include <algorithm>
 #ifdef NOPT_HAS_BLOCK2
-# include "block2_casci_wrap.h"
+# include "multispin_casci_wrap.h"
 #endif
 
 extern int num_threads;
@@ -288,7 +288,7 @@ int CDAS_PT2(molecule * M, cdas_par * cdas, char * job_name){
     //the PT stage may drive its own solver; the engine gets its original back before return
     casci_solver * CI_engine = CAS->CI;
 #ifdef NOPT_HAS_BLOCK2
-    std::unique_ptr<block2_casci_wrap> DMRG;
+    std::unique_ptr<casci_solver> DMRG;
 #endif
 
     //the ensemble is read off the CAS-stage engine, so it is taken before the PT stage builds its own
@@ -309,7 +309,7 @@ int CDAS_PT2(molecule * M, cdas_par * cdas, char * job_name){
         if(cdas->m_cdas_set) pt_dmrg.m = cdas->m_cdas;
         if(ACT_MO_save!=nullptr)
             fprintf(out_stream,"NOTE: the PT stage runs in the localized orbitals -- solver-internal localization is off\n\n");
-        DMRG = std::make_unique<block2_casci_wrap>(n_act, M->CI[0].na, M->CI[0].nb, M->CI[0].mult, n_s, M->CI[0].print_number, pt_dmrg);
+        DMRG = make_dmrg_solver(n_act, M->CI[0].na, M->CI[0].nb, M->CI[0].mult, n_s, M->CI[0].print_number, pt_dmrg, cdas->cas->spin_blocks);
         //the weights the internally averaged RDMs carry, the same the driver averages with
         DMRG->set_state_weights(cdas->cas->w_state.data(), n_s);
         DMRG->import_integrals(act_INTS, H_AA, E_core);

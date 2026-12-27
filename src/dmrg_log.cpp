@@ -2,7 +2,9 @@
 
 #include <filesystem>
 #include <iostream>
+#include <map>
 #include <system_error>
+#include <utility>
 
 namespace {
 
@@ -18,8 +20,7 @@ const char* suffix_of(dmrg_log_tag t) {
 
 std::string  g_job = "nopt";
 dmrg_log_tag g_tag = dmrg_log_tag::primary;
-int          g_count[5] = {0, 0, 0, 0, 0};
-std::string  g_last;   // file the last fresh guard opened; !fresh appends to it
+std::map<std::pair<dmrg_log_tag, std::string>, int> g_count;   // next file number per tag and label
 
 } // namespace
 
@@ -28,30 +29,28 @@ void dmrg_log_set_job(const char* name) {
     if (n == g_job)
         return;
     g_job = n;
-    for (int& c : g_count)
-        c = 0;
-    g_last.clear();
+    g_count.clear();
 }
 
 void dmrg_log_set_tag(dmrg_log_tag tag) { g_tag = tag; }
 
-dmrg_log_guard::dmrg_log_guard(bool fresh) {
+dmrg_log_guard::dmrg_log_guard(bool fresh, const std::string& label, std::string& last) {
     std::string path;
     if (fresh) {
-        g_last.clear(); // a failed open leaves no append target
+        last.clear(); // a failed open leaves no append target
         std::error_code ec;
         std::filesystem::create_directory("dmrg", ec);
-        const int i = static_cast<int>(g_tag);
-        path = "dmrg/" + g_job + "_dmrg" + suffix_of(g_tag) + std::to_string(g_count[i]++) + ".log";
+        path = "dmrg/" + g_job + "_dmrg" + suffix_of(g_tag) + (label.empty() ? "" : label + "_") +
+               std::to_string(g_count[{g_tag, label}]++) + ".log";
         file_.open(path, std::ios::out | std::ios::trunc);
-    } else if (!g_last.empty()) {
-        path = g_last;
+    } else if (!last.empty()) {
+        path = last;
         file_.open(path, std::ios::out | std::ios::app);
     }
     if (!file_.is_open())
         return;
     if (fresh)
-        g_last = path;
+        last = path;
     old_out_ = std::cout.rdbuf(file_.rdbuf());
     old_err_ = std::cerr.rdbuf(file_.rdbuf());
 }

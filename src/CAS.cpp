@@ -16,7 +16,7 @@
 # include "aldet_casci_wrap.h"
 # include "superci_pt.h"
 #ifdef NOPT_HAS_BLOCK2
-# include "block2_casci_wrap.h"
+# include "multispin_casci_wrap.h"
 #endif
 # include "defaults.h"
 # include "RI.h"
@@ -163,17 +163,24 @@ int CAS_engine::init(cas_par * cas, molecule * ext_M){
     }
     ci_solver=cas->ci_solver;
     if      (cas->ci_solver==CISOLVER_ALDET){
-        CI_owner = std::make_unique<aldet_casci_wrap>(M->CI+0, &dav, n_s);
+        CI_owner = std::make_unique<aldet_casci_wrap>(M->CI+0, &dav, n_s, cas->spin_blocks);
     }
     else if (cas->ci_solver==CISOLVER_DMRG){
 #ifdef NOPT_HAS_BLOCK2
         // --- validate the DMRG request before constructing any block2 object ---
         {
-            const int na = M->CI[0].na, nb = M->CI[0].nb, mult = M->CI[0].mult;
-            const int N = na + nb, twoS = mult - 1;
+            const int na = M->CI[0].na, nb = M->CI[0].nb;
+            const int N = na + nb;
             int dsz = na - nb; if(dsz < 0) dsz = -dsz;
 
+            // the blocks of states of one spin, each solved on its own
+            const bool mixed = cas->spin_blocks.size() != 0;
+            std::vector<spin_block> sectors = cas->spin_blocks;
+            if(!mixed) sectors.push_back({M->CI[0].mult, n_s});
+
             // spin sector: block2 targets 2S=mult-1 in the (na-nb)/2 projection
+            for(const spin_block & b : sectors){
+            const int mult = b.mult, n_s = b.n_s, twoS = mult - 1;
             if(mult < 1){
                 fprintf(out_stream,"ERROR: DMRG needs mult>=1 (got %d); mult=0 (all multiplicities) is unsupported\n", mult);
                 exit(EXIT_FAILURE);
@@ -199,6 +206,7 @@ int CAS_engine::init(cas_par * cas, molecule * ext_M){
                 fprintf(out_stream,"ERROR: DMRG needs n_s>=1 (got %d)\n", n_s);
                 exit(EXIT_FAILURE);
             }
+            }
 
             // Separate minimization builds one orbital gradient per state, so it reads the per-state
             // 2-RDMs. The DMRG backend only ever forms their state average -- the per-state tensors
@@ -221,28 +229,42 @@ int CAS_engine::init(cas_par * cas, molecule * ext_M){
 
             // state weights: block2 shares one renormalized basis with EQUAL root weights (each 1/nroots).
             // Accept only equal weights -- `wstate all_1` (w_state_type==1, materialized to n_s ones), or an
-            // explicit wstate vector of exactly n_s positive, all-equal entries.
+            // explicit wstate vector of exactly n_s positive, all-equal entries. With several spins this
+            // holds block by block, and a whole block may have weight 0.
             if(cas->w_state_type != 1){
-                if((int)cas->w_state.size() != n_s){
+                std::vector<double> w = cas->w_state;
+                if(mixed && cas->w_state_type == 0 && (int)w.size() < n_s) w.resize(n_s, 0.0); // reading cuts trailing zeros
+                if((int)w.size() != n_s){
                     fprintf(out_stream,"ERROR: DMRG requires exactly n_s state weights (got %d for n_s=%d);"
                                        " use `wstate all_1` or give n_s equal positive weights\n",
-                                       (int)cas->w_state.size(), n_s);
+                                       (int)w.size(), n_s);
                     exit(EXIT_FAILURE);
                 }
                 for(int i=0;i<n_s;i++)
-                    if(cas->w_state[i] <= 0.0){
-                        fprintf(out_stream,"ERROR: DMRG state weights must be positive\n");
+                    if(w[i] < 0.0 || (w[i] == 0.0 && !mixed)){
+                        fprintf(out_stream,"ERROR: DMRG state weights must %s\n", mixed ? "not be negative" : "be positive");
                         exit(EXIT_FAILURE);
                     }
-                for(int i=1;i<n_s;i++)
-                    if(fabs(cas->w_state[i]-cas->w_state[0]) > 1e-10){
-                        fprintf(out_stream,"ERROR: DMRG state averaging requires equal weights\n");
-                        exit(EXIT_FAILURE);
-                    }
+                double w_max = 0.0;
+                int first = 0;
+                for(const spin_block & b : sectors){
+                    for(int i=first+1;i<first+b.n_s;i++)
+                        if(fabs(w[i]-w[first]) > 1e-10){
+                            fprintf(out_stream,"ERROR: DMRG state averaging requires equal weights%s\n",
+                                               mixed ? " for the states of one mult" : "");
+                            exit(EXIT_FAILURE);
+                        }
+                    w_max = std::max(w_max, w[first]);
+                    first += b.n_s;
+                }
+                if(w_max == 0.0){
+                    fprintf(out_stream,"ERROR: all DMRG state weights are zero\n");
+                    exit(EXIT_FAILURE);
+                }
             }
         }
-        CI_owner = std::make_unique<block2_casci_wrap>(
-            n_act, M->CI[0].na, M->CI[0].nb, M->CI[0].mult, n_s, M->CI[0].print_number, cas->dmrg);
+        CI_owner = make_dmrg_solver(
+            n_act, M->CI[0].na, M->CI[0].nb, M->CI[0].mult, n_s, M->CI[0].print_number, cas->dmrg, cas->spin_blocks);
 #else
         fprintf(out_stream,"ERROR: CISOLVER=dmrg selected, but this build was compiled without block2 (set USE_BLOCK2=yes)\n");
         exit(EXIT_FAILURE);

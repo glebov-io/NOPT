@@ -48,10 +48,12 @@ Default shown in parentheses.
 ### Reference and states
 
 - **root** *(0)* — zero-based state-specific root, must be `< $CAS n_s`. Perturbation is
-  built on this root's densities.
+  built on this root's densities. With lists of `mult` and `n_s` it counts through all states, block
+  after block: for `mult=1 3`, `n_s=3 2` the lowest triplet is `root=3`.
 - **sa** *(0)* — `0 | 1`. `1` builds the reference from the weighted ensemble of all `$CAS`
   states (weights taken from `$CAS w_state`, normalized): ensemble 1-/2-RDM → SA
-  generalized Fock → ensemble amplitudes. Mutually exclusive with `root`. It implies
+  generalized Fock → ensemble amplitudes. With a list of `mult` the ensemble has the states of all
+  spins, and one dressed Hamiltonian serves them all. Mutually exclusive with `root`. It implies
   `relax=once`, since on its own it yields only an ensemble-averaged energy (see §3).
 - **relax** *(none, or once under `sa=1`)* — `none | once`. `once` performs the uncontracted
   multi-state step: the
@@ -71,8 +73,8 @@ Default shown in parentheses.
 ### Guards
 
 Bad values exit before any work: `s <= 0`, unknown `ccvv_source` or `relax` value,
-`root < 0` or `root >= n_s`, `sa` outside `{0,1}`, `sa=1` together with an explicit `root`,
-and a zero total reference weight under `sa=1`. During the run, the semicanonical
+`root < 0`, `sa` outside `{0,1}`, and `sa=1` together with a `root` other than 0. A `root` that is not
+below the total number of states stops the run after the CAS-SCF. During the run, the semicanonical
 block-diagonalization of the Fock matrix is verified and aborts if the residual
 off-diagonal exceeds `1e-8`.
 

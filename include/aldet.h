@@ -63,10 +63,10 @@ class aldet_data
         // for S- operator
         ci_int NaM;
         ci_int NbM;    
-        int * faM;
-        int * fbM;
-        int * vec_aM;
-        int * vec_bM;
+        int * a_dn;
+        int * aM_up;
+        int * b_up;
+        int * bM_dn;
         double * coef_spin_proj;
         double * coef_spin_projM;
         
@@ -318,10 +318,12 @@ class aldet_data
         int SP_mult(double * out, const double * in, int k, int ld);
         int S2_mult(double * out, const double * in, int k, int ld);
         int spin_project(double * c, int ncol, int ld);
+        // stops the run if the space holds no states of mult, or fewer than n_s of them (mult=0 - all spins)
+        int check_mult(int n_s);
         int calc_spin_matr(double * O, double * C,int n_s, int ld);
         int calc_L2_matr  (double * O, int i_s   ,int n_s, int ld);
         int calc_P_matr  (double * O, int i_s   ,int n_s, int ld);
-        int print_states(int a, int n_s, int print);
+        int print_states(int a, int n_s, int print, int first=0); // first - number printed for state 0
         
         int gen_bf(sparsed_CI_vec * c, int n_s);
         int symmetrization(int i_set);
@@ -335,6 +337,9 @@ class aldet_data
 };
 
 int aldet_copy(aldet_data * O, aldet_data * I); 
+
+// number of states with spin S = two_s/2 for N electrons in n orbitals (Weyl-Paldus formula)
+double spin_n_csf(int n, int N, int two_s);
 
 int ci_from_ci(const int& N, const int& na, const int& nb, aldet_data * CI, int s, int f, const int& i_state, double *& ci);
 

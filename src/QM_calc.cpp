@@ -43,6 +43,12 @@ int single_point_calc( inp_par * P, molecule * Qm){
         }
     }
 
+    // The signs of an H(2) read from a file are fixed through row 0, which must couple to every state.
+    if(P->xmc.y && P->xmc.d_only && P->cas.spin_blocks.size()){
+        fprintf(out_stream,"ERROR: D_ONLY=1 is not supported with a list of mult\n");
+        exit(EXIT_FAILURE);
+    }
+
     // AVAS rewrites the reference orbitals so that the active window holds the target atomic
     // valence span. It fills only the window CAS defines; under $SYMM it rotates per irrep.
     if(P->avas.y){
