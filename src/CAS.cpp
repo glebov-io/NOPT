@@ -1536,7 +1536,7 @@ int CAS_SCF(molecule * M, cas_par * cas, char * job_name){
         }
         fprintf(out_stream,"%3d |% 18.10f | % .3e | %.3e | %.3e | %3d   |%s%s%s%s%s%s\n",n_iter,E,E-E_old,max_grad_el, rot_step,n_dav_conv, de_val, dw_val, od_val, hit_max?" *":"", cold_fb?" c":"", diis_reset?" r":"");
         fflush(out_stream);
-        write_iter_orbs(M, CAS->F_tot, job_name, n_iter);
+        // write_iter_orbs(M, CAS->F_tot, job_name, n_iter);
 //         getchar();
 //         exit(0);
         if(fabs(E-E_old)<cas->e_conv && max_grad_el<CAS_E_EXIT_GRAD_FACTOR*cas->g_conv){converged=1; break;}

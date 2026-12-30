@@ -2,6 +2,7 @@
 #include <cstring>
 #ifndef _MATR_H
 #define _MATR_H
+#include <blas_link.h>
 
 inline int set_zero_matr(double *  M, long n){
 //     for(int i=0;i<n;i++)M[i]=0.0;
@@ -47,12 +48,12 @@ int transpose_3d_abc_to_abc_part_c_sum(double * Out, double * In, int na, int nb
 
 int transpose_3d_abc_to_bac_int(int * Out, int * In, int na, int nb, int nc);
 
-int lapack_diag(double * mat, double * eval, int n);
+int lapack_diag(double * mat, double * eval, lapack_int n);
 int normalize_rotation_rows(double * U, int n);
 extern "C"{
-    int lapack_herm_diag(double* Mr, double* Mi, double * eval, int n);
+    int lapack_herm_diag(double* Mr, double* Mi, double * eval, lapack_int n);
 }
-int lapack_right_eig(double * M, double * eval, int n);
+int lapack_right_eig(double * M, double * eval, lapack_int n);
 
 int tr_and_diag(double * H, double * M, double * B, double * V, double * E, int dim);
 
@@ -71,17 +72,17 @@ int matr_constr_by_svd(double * O, double * L, double * R, double * S, double * 
 
 int zero_svd_ortogonalization(double * L, double * R, double * S, double * B, double * B2, int n);
 
-int lapack_svd(double * mat, double * L, double * R, double * svd, int n);
+int lapack_svd(double * mat, double * L, double * R, double * svd, lapack_int n);
 
 int magma_svd(double * mat, double * L, double * R, double * svd, int n);
 
 double minor_det(double* MATR, int dim, int a, int b);
 
-double mat_det_calc(double * mat, int N);
+double mat_det_calc(double * mat, lapack_int N);
 
 double double_minor_det(double* MATR, int dim, int a, int b, int c, int d);
 
-double mat_det_calc_lapack(double * mat, int N);
+double mat_det_calc_lapack(double * mat, lapack_int N);
 
 double adj_calc(double* MATR, int dim, int a, int b);
 
@@ -91,11 +92,11 @@ double double_adj_calc(double* MATR, int dim, int a, int b, int c, int d);
 
 int double_adj_mat_constr(double* MATR, int dim, int a, int b, double* OUT);
 
-double adj_matr_constr(double * IN, int N);
+double adj_matr_constr(double * IN, lapack_int N);
 
-int inv_matr_constr(double * IN, int N);
+int inv_matr_constr(double * IN, lapack_int N);
 
-double mat_det_calc_2(double * mat, int N);
+double mat_det_calc_2(double * mat, lapack_int N);
 
 double minor_matr_constr(double * matr,int dim);
 

@@ -2510,7 +2510,7 @@ int aldet_data::calc_DM_diag_part(double *O, double *C, int ns, int n_e, int N1,
     return 0;
 }
 
-int calc_P_T(int * P, double * T, const int& size, double * A){
+int calc_P_T(lapack_int * P, double * T, const int& size, double * A){
     LU(size, A, P);
 //     fprintf(out_stream,"A\n");
 //     PrintMatr(A,size,size,1);
@@ -2528,7 +2528,7 @@ int calc_P_T(int * P, double * T, const int& size, double * A){
     return 0;
 }
 
-int change_ci_with_P_1(double * ci_1, const int& N, const int& na, const int& Na, int * vec_a, int * fa, const int& nb, const int& Nb, int * vec_b, int * fb, int * P_1, int n_s){
+int change_ci_with_P_1(double * ci_1, const int& N, const int& na, const int& Na, int * vec_a, int * fa, const int& nb, const int& Nb, int * vec_b, int * fb, lapack_int * P_1, int n_s){
     change_ci_with_P_one_dim(ci_1, N, na, Na, vec_a, fa, Nb*n_s, P_1);
     double * buf = new double[Na*Nb*n_s];
     transpose_3d_abc_to_bac(buf, ci_1, Na, Nb, n_s);
@@ -2551,7 +2551,7 @@ int aldet_data::malmqvist(int i_set, double * U){
     memcpy(U_copy, U, sizeof(double)*n_act*n_act);
     
     double * ci_buf = new double[Na*Nb*n_states[i_set]];
-    int * P_l = new int[n_act];
+    lapack_int * P_l = new lapack_int[n_act];
     double * T_l = new double[n_act*n_act];
     calc_P_T(P_l, T_l, n_act, U_copy);
     

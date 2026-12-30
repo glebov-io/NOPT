@@ -36,7 +36,7 @@
 
 
 
-int lapack_herm_diag(double* Mr, double* Mi, double * eval, int n){
+int lapack_herm_diag(double* Mr, double* Mi, double * eval, lapack_int n){
     
     
     NOPT_complex * M;

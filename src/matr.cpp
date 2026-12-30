@@ -230,7 +230,7 @@ int transpose_3d_abc_to_bac_int(int * Out, int * In, int na, int nb, int nc){
 }
 
 
-int lapack_diag(double * M, double * eval, int n){
+int lapack_diag(double * M, double * eval, lapack_int n){
     
     if(n==0){
         return 0;
@@ -322,13 +322,13 @@ int sort_int_array(int * A, int n){
 }
 
 
-int lapack_right_eig(double * M, double * eval, int n){
+int lapack_right_eig(double * M, double * eval, lapack_int n){
     
     
-    int info ;
-    int ione = 1;
+    lapack_int info ;
+    
     double * h_work ;
-    int lwork ;
+    lapack_int lwork ;
 //     int nb = magma_get_dgesvd_nb (n,n); // opt . block size
     lwork = 2*n*n+6*n+1;
 //     magma_dmalloc_pinned(&h_work,lwork); // host mem . for h_work
@@ -513,12 +513,12 @@ int S05_calc_p_complex(double * S  , double * M  , double * P  ,
 
 
 
-int lapack_svd(double * mat, double * L, double * R, double * svd, int n){
+int lapack_svd(double * mat, double * L, double * R, double * svd, lapack_int n){
     
-    int info ;
-    int ione = 1;
+    lapack_int info ;
+    
     double * h_work ;
-    int lwork ;
+    lapack_int lwork ;
 //     int nb = magma_get_dgesvd_nb (n,n); // opt . block size
     lwork = 2*n*n+6*n+1;
 //     magma_dmalloc_pinned(&h_work,lwork); // host mem . for h_work
@@ -832,7 +832,7 @@ int double_adj_mat_constr(double* MATR, int dim, int a, int b, double* OUT){
     return info;  
 }
 
-double adj_matr_constr(double * IN, int N){
+double adj_matr_constr(double * IN, lapack_int N){
     
     lapack_int * piv , info ; // piv - array of indices of inter -
     piv = new lapack_int[ N * sizeof ( lapack_int )];
@@ -910,7 +910,7 @@ int pseudo_inv_matr_constr(double * IN, int n){
     
 }
 
-int inv_matr_constr(double * IN, int N){
+int inv_matr_constr(double * IN, lapack_int N){
     
 //     pseudo_inv_matr_constr(IN, N);
     
@@ -944,7 +944,7 @@ int inv_matr_constr(double * IN, int N){
 }
 
 
-double mat_det_calc_lapack_no_change(double * mat, int N){//LU
+double mat_det_calc_lapack_no_change(double * mat, lapack_int N){//LU
     
     if(N==0) return 1.0;
     double * buf = new double[N*N];
@@ -974,7 +974,7 @@ double mat_det_calc_lapack_no_change(double * mat, int N){//LU
     return result;
 }
 
-double mat_det_calc_lapack(double * mat, int N){//LU
+double mat_det_calc_lapack(double * mat, lapack_int N){//LU
     if(N==0) return 1.0;
 //     for(int i =0;i<N;i++){
 //     for(int j=0;j<N;j++)printf("%e  ",mat[i*N+j]);

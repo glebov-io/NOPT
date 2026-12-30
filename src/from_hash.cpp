@@ -18,7 +18,7 @@
 
 #define HASH_SIZE 165636900UL
 #define HASH_SIZE_P 15000U
-typedef std::pair<int *, double *> P_T;
+typedef std::pair<lapack_int *, double *> P_T;
 typedef std::pair<int, int> sign_index;
 
 using std::cout;
@@ -822,7 +822,7 @@ int inversion_sign(const int * new_vec, const int& n){
 
 // typedef std::pair<int, int> sign_index;
 // Получаем знак и индекс для перестаервки орбиталей по матрице P
-sign_index get_sign_index(const int& N, const int& n, int * f,  int * vec, int * new_vec, int * ON, int * P){
+sign_index get_sign_index(const int& N, const int& n, int * f,  int * vec, int * new_vec, int * ON, lapack_int * P){
     new_vec[0]=0;
     for (int i=1; i<=n; i++) new_vec[i] = P[vec[i]-1]+1;
     for (int i=0; i<N; i++) ON[i]=0;
@@ -837,7 +837,7 @@ sign_index get_sign_index(const int& N, const int& n, int * f,  int * vec, int *
 // Пересчитывем свое P с блэкджеком
 // В данном виде P[i] указывает на столбец в матриице перестановок
 // с ненулевым элементом в строке i.
-void get_nice_P(const int& N, int * P){
+void get_nice_P(const int& N, lapack_int * P){
     int * P_buf = new int[N];
     for (int i = 0; i<N; i++) P_buf[i]=i;
     for (int i = 0; i<N; i++) std::swap(P_buf[P[i]-1],P_buf[i]);
@@ -847,7 +847,7 @@ void get_nice_P(const int& N, int * P){
 
 
 // Обертка над LU Lapack
-void LU(const int& size, double * A, int * P){
+void LU(const int& size, double * A, lapack_int * P){
     lapack_int M = size;
     lapack_int N = size;
     lapack_int LDA = size;
@@ -875,12 +875,12 @@ void LU(const int& size, double * A, int * P){
 
 // Обращение верхнетреугольной матрицы.
 void InvU(const int& size, double * U){
-    int * P_eq = new int[size];
+    lapack_int * P_eq = new lapack_int[size];
     for (int i = 1; i<=size; i++) P_eq[i-1]=i;
-    int N = size;
-    int LDA = size;
-    int LWORK = 16*size;
-    int INFO;
+    lapack_int N = size;
+    lapack_int LDA = size;
+    lapack_int LWORK = 16*size;
+    lapack_int INFO;
     double * WORK = new double[LWORK];
     // Переходим в fortran style
     transpose_one_matrix(U, size, size);
@@ -902,7 +902,7 @@ void InvU(const int& size, double * U){
 // P и T матрицы для пересчета КВ коэффициентов
 // Не забываем чистить память вне функции
 P_T calc_P_T(const int& size, double * A){
-    int * P = new int[size];
+    lapack_int * P = new lapack_int[size];
     double * T = new double[size*size];
     LU(size, A, P);
 //     printf("A\n");
@@ -931,7 +931,7 @@ P_T calc_P_T(const int& size, double * A){
 //     Заносим строку i_new в буфер. На ее место ставим строку i.
 //     Продолжаем цепочку по i_new. По окончании цепочки возвращаемся к i+1
 
-void change_ci_with_P_one_dim(double * ci, const int& N, const int& ns, const int& Ns, int * vec_s, int * fs, const int& Np, int * P){
+void change_ci_with_P_one_dim(double * ci, const int& N, const int& ns, const int& Ns, int * vec_s, int * fs, const int& Np, lapack_int * P){
     double * buf_row = new double[Np];
     int * new_vec = new int[ns+1];
     int * ON = new int[N];
@@ -970,7 +970,7 @@ void change_ci_with_P_one_dim(double * ci, const int& N, const int& ns, const in
 
 // Функция, объеденяющая проход P по alpha и beta.
 // !!! В конце ci_1 и ci_2 транспонированы
-void change_ci_with_P(double * ci_1, double * ci_2, const int& N, const int& na, const int& Na, int * vec_a, int * fa, const int& nb, const int& Nb, int * vec_b, int * fb, int * P_1, int * P_2){
+void change_ci_with_P(double * ci_1, double * ci_2, const int& N, const int& na, const int& Na, int * vec_a, int * fa, const int& nb, const int& Nb, int * vec_b, int * fb, lapack_int * P_1, lapack_int * P_2){
     change_ci_with_P_one_dim(ci_1, N, na, Na, vec_a, fa, Nb, P_1);
     change_ci_with_P_one_dim(ci_2, N, na, Na, vec_a, fa, Nb, P_2);
     transpose(ci_1, ci_2, Na, Nb);
@@ -978,7 +978,7 @@ void change_ci_with_P(double * ci_1, double * ci_2, const int& N, const int& na,
     change_ci_with_P_one_dim(ci_2, N, nb, Nb, vec_b, fb, Na, P_2);
 }
 
-void change_ci_with_P_1(double * ci_1, const int& N, const int& na, const int& Na, int * vec_a, int * fa, const int& nb, const int& Nb, int * vec_b, int * fb, int * P_1){
+void change_ci_with_P_1(double * ci_1, const int& N, const int& na, const int& Na, int * vec_a, int * fa, const int& nb, const int& Nb, int * vec_b, int * fb, lapack_int * P_1){
     change_ci_with_P_one_dim(ci_1, N, na, Na, vec_a, fa, Nb, P_1);
     transpose_one_matrix(ci_1, Na, Nb);
     change_ci_with_P_one_dim(ci_1, N, nb, Nb, vec_b, fb, Na, P_1);

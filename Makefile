@@ -19,19 +19,19 @@ tests:= $(patsubst %.cpp, test_%, $(tests_cpp))
 .PHONY: all clean clean_gcov print tests
 .PRECIOUS: %.o
 
-ifeq ($(BLAS_LIB), mkl)
+ifeq ($(BLAS), mkl)
 BLAS_LIB:=-lmkl_intel_ilp64 -lmkl_intel_thread -lmkl_core -lm -ldl -liomp5 
-BLAS_DEF:=-D_MKL 
+BLAS_DEF:=-D_MKL -DMKL_ILP64
 BLAS_LDIR:=-L$(BLAS_DIR)/lib/intel64 $(BLAS_EXTRA_LIB)
 endif
-ifeq ($(BLAS_LIB), openblas)
+ifeq ($(BLAS), openblas)
 BLAS_LIB:=-lopenblas
 BLAS_DEF:=-D_OPENBLAS
 BLAS_LDIR:=-L$(BLAS_DIR)/lib
 endif
 # Apple Accelerate (macOS): reuses every _OPENBLAS code path; include/accelerate_compat.h maps the
 # netlib LAPACK_* names and openblas_{get,set}_num_threads onto Accelerate.
-ifeq ($(BLAS_LIB), accelerate)
+ifeq ($(BLAS), accelerate)
 BLAS_LIB:=-framework Accelerate
 BLAS_DEF:=-D_OPENBLAS -D_ACCELERATE
 BLAS_LDIR:=
@@ -81,7 +81,7 @@ ifeq ($(USE_BLOCK2),yes)
 # with -DOMP_LIB=INTEL; block2's cmake default (OMP_LIB=GNU) would be 1.
 # Accelerate exports dgemm_ like OpenBLAS but is not OpenBLAS: a block2 built with
 # BLA_VENDOR=Apple exports _F77UNDERSCORE alone.
-ifeq ($(BLAS_DEF),-D_MKL)
+ifeq ($(BLAS), mkl)
 BLOCK2_BLAS_DEF:=-D_HAS_INTEL_MKL=2
 # NOPT links MKL's Intel threading layer (mkl_intel_thread + iomp5); a shared libblock2 must too.
 B2_SO:=$(BLOCK2_DIR)/lib/libblock2.so

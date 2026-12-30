@@ -103,11 +103,11 @@ inline int get_index(const ci_key& key, const int& n, const int& N, int * f, int
 
 // void get_I_I_friends(const int& n, const int& N, const int& size, int * f, const int& k, int * v, int * Ia, int * Ia_friends);
 
-void LU(const int& size, double * A, int * P);
+void LU(const int& size, double * A, lapack_int * P);
 
 void InvU(const int& size, double * U);
 
-void change_ci_with_P_one_dim(double * ci, const int& N, const int& ns, const int& Ns, int * vec_s, int * fs, const int& Np, int * P);
+void change_ci_with_P_one_dim(double * ci, const int& N, const int& ns, const int& Ns, int * vec_s, int * fs, const int& Np, lapack_int * P);
 
 void change_ci_with_T_one_dim(const int& N, const int& ns, const int& Ns, int * vec_s, int * fs, const int& Np, double *& ci, double *& ci_new, double * T);
 

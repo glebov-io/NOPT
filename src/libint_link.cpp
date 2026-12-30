@@ -2658,7 +2658,7 @@ int calc_2el_AO_INTS_RI_aux_transform(std::vector<Shell> shells, int n_ao, std::
 
 #ifdef _MKL
 
-int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao, double * AO_RI_INTS){
+int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao){
 
   int nsh = shells.size();
   int aux_nsh = aux_shells.size();
@@ -2751,7 +2751,7 @@ int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector
       for(MKL_INT j = 0; j < n_ao; j++){
         for(MKL_INT k = 0; k < aux_n_ao; k++){
           const auto value = TMP_AO_INTS[(i*n_ao+j)*aux_n_ao+k];
-          if(fabs(value)>1e-8){
+          if(fabs(value)>3e-7){
             RI_spared_data.push_back(value);
             RI_spared_col_ij_k.push_back(k);
             RI_spared_col_i_jk.push_back(j*aux_n_ao+k);
@@ -2763,7 +2763,7 @@ int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector
     }
   }
     
-  set_zero_matr(AO_RI_INTS, 1LL*n_ao*n_ao*aux_n_ao);
+  // set_zero_matr(AO_RI_INTS, 1LL*n_ao*n_ao*aux_n_ao);
   
 //   for (MKL_INT i = 0; i < n_ao; i++) {
 //     
@@ -2775,26 +2775,68 @@ int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector
 //     }
 //   }
   
-  for (MKL_INT i = 0; i < n_ao*n_ao; i++) {
-    
-    MKL_INT start = RI_spared_row_ij_k[i];
-    MKL_INT end   = RI_spared_row_ij_k[i + 1];
-    double* row   = AO_RI_INTS + i*aux_n_ao;
-    for (MKL_INT k = start; k < end; k++) {
-        row[RI_spared_col_ij_k[k]] = RI_spared_data[k];
-    }
-  }
+//   for (MKL_INT i = 0; i < n_ao*n_ao; i++) {
+//     
+//     MKL_INT start = RI_spared_row_ij_k[i];
+//     MKL_INT end   = RI_spared_row_ij_k[i + 1];
+//     double* row   = AO_RI_INTS + i*aux_n_ao;
+//     for (MKL_INT k = start; k < end; k++) {
+//         row[RI_spared_col_ij_k[k]] = RI_spared_data[k];
+//     }
+//   }
   
-  mkl_sparse_d_create_csr(
+  sparse_status_t st = mkl_sparse_d_create_csr(
     &RI_AA_sparsed_ij_k,
     SPARSE_INDEX_BASE_ZERO,
     n_ao*n_ao, aux_n_ao,
     RI_spared_row_ij_k.data(),    
     RI_spared_row_ij_k.data() + 1,
     RI_spared_col_ij_k.data(),
-    RI_spared_data.data());    
+    RI_spared_data.data()); 
   
-  mkl_sparse_d_create_csr(
+//   printf("export status = %d\n", (int)st);
+//   if (st != SPARSE_STATUS_SUCCESS) {
+//       printf("export ij_k failed!\n");
+//   }
+// 
+// // 1. Экспорт CSR-массивов из дескриптора MKL
+// sparse_index_base_t indexing;
+// MKL_INT rows = 0, cols = 0;
+// MKL_INT *rows_start = nullptr, *rows_end = nullptr;
+// MKL_INT *col_indx = nullptr;
+// double  *values = nullptr;
+// 
+// sparse_status_t st_exp = mkl_sparse_d_export_csr(
+//     RI_AA_sparsed_ij_k, &indexing, &rows, &cols,
+//     &rows_start, &rows_end, &col_indx, &values);
+// 
+// printf("export status = %d\n", (int)st_exp);
+// if (st_exp != SPARSE_STATUS_SUCCESS) {
+//     printf("export failed!\n");
+//     exit(0);
+// }
+// 
+// printf("rows=%lld cols=%lld\n", (long long)rows, (long long)cols);
+// 
+// // 2. Восстановление dense-матрицы из экспортированных массивов
+// //    Форма: (n_ao*n_ao) × aux_n_ao, row-major
+// //    dense-буфер должен быть обнулён заранее (или обнулим здесь)
+// 
+// 
+// set_zero_matr(AO_RI_INTS, 1LL * n_ao * n_ao * aux_n_ao);
+// 
+// for (MKL_INT i = 0; i < rows; i++) {
+//     MKL_INT start = rows_start[i];
+//     MKL_INT end   = rows_end[i];          // rows_end[i] == rows_start[i+1]
+//     double* row   = AO_RI_INTS + i * aux_n_ao;
+//     for (MKL_INT k = start; k < end; k++) {
+//         row[col_indx[k]] = values[k];
+//     }
+// }  
+//   
+//   
+//   
+  st = mkl_sparse_d_create_csr(
     &RI_AA_sparsed_i_jk,
     SPARSE_INDEX_BASE_ZERO,
     n_ao, n_ao*aux_n_ao,
@@ -2802,6 +2844,12 @@ int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector
     RI_spared_row_i_jk.data() + 1,
     RI_spared_col_i_jk.data(),
     RI_spared_data.data());    
+  
+  // printf("export status = %d\n", (int)st);
+  // if (st != SPARSE_STATUS_SUCCESS) {
+      // printf("export i_jk failed!\n");
+  // }
+  
     
 
   return 0;
