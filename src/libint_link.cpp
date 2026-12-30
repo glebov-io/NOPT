@@ -18,14 +18,14 @@
 
 #ifdef _MKL
 #include <mkl_spblas.h>
-extern sparse_matrix_t RI_AA_sparsed_ij_k;
-extern sparse_matrix_t RI_AA_sparsed_i_jk;
+extern sparse_matrix_t RI_AA_sparse_ij_k;
+extern sparse_matrix_t RI_AA_sparse_i_jk;
 
-extern std::vector<MKL_INT> RI_spared_row_ij_k;
-extern std::vector<MKL_INT> RI_spared_col_ij_k;
-extern std::vector<MKL_INT> RI_spared_row_i_jk;
-extern std::vector<MKL_INT> RI_spared_col_i_jk;
-extern std::vector<double>  RI_spared_data;
+extern std::vector<MKL_INT> RI_sparse_row_ij_k;
+extern std::vector<MKL_INT> RI_sparse_col_ij_k;
+extern std::vector<MKL_INT> RI_sparse_row_i_jk;
+extern std::vector<MKL_INT> RI_sparse_col_i_jk;
+extern std::vector<double>  RI_sparse_data;
 #endif
 
 
@@ -2275,14 +2275,37 @@ double calc_2el_MO_INTS_XY_RI(std::vector<Shell> shells, int n_ao, std::vector<S
   return 0;
 }
 
-int calc_2el_AO_INTS_RI(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao, double * AO_RI_INTS){
+int calc_2el_AO_INTS_RI(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao, double * AO_RI_INTS, int * limits){
 
+  if(limits[0]==-18){printf("it's a trap\n");exit(0);}
+  
   int nsh = shells.size();
+  
   int aux_nsh = aux_shells.size();
   
   std::vector<size_t> shell2bf[num_threads];
   shell2bf[0] = map_shell_to_basis_function(shells);
   for(int i=1;i<num_threads;i++)shell2bf[i]=shell2bf[0];
+  
+  int n_i = limits[0];
+  int size=0;
+  int n_f=n_i;
+  if(limits[0]==-1)n_f=n_ao;
+  else while(size<limits[1]){
+    size+= shells[n_f].size();
+    n_f++;
+  }
+  if(size>limits[1])n_f--;
+  if(n_i==n_f){
+    nopt_printf("ERROR: calc_2el_AO_INTS_RI could not fill temporary buffer for direct RI calculation\n");
+    nopt_printf("       buffer size (%d) is smaller then size (%d) of shell %d\n", limits[1], shells[n_f+1].size(), n_f+1);
+    nopt_printf("       increase buffer size of use another RI scheme.\n");
+    exit(1);
+  }
+  
+  limits[0]=n_f;
+  limits[2]=shell2bf[0][n_i];
+  limits[3]=shell2bf[0][n_f]+shells[n_f].size();
   
   std::vector<size_t> aux_shell2bf[num_threads];
   aux_shell2bf[0] = map_shell_to_basis_function(aux_shells);
@@ -2301,7 +2324,7 @@ int calc_2el_AO_INTS_RI(std::vector<Shell> shells, int n_ao, std::vector<Shell> 
       const auto& buf = r_g_engines.at(thread_id).results();
       long s1234;
       int s1;
-      for(s1=0, s1234=0; s1!=nsh; ++s1) {
+      for(s1=n_i, s1234=0; s1!=n_f; ++s1) {
         //fprintf(stderr,"RI[%7d/%7d]  threadid=%7d\r",s1,nsh,thread_id);
 
         if (s1 % num_threads != thread_id) continue;
@@ -2656,10 +2679,10 @@ int calc_2el_AO_INTS_RI_aux_transform(std::vector<Shell> shells, int n_ao, std::
 }
 
 
+
+int calc_2el_AO_INTS_RI_sparse(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao){
+
 #ifdef _MKL
-
-int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao){
-
   int nsh = shells.size();
   int aux_nsh = aux_shells.size();
   
@@ -2673,11 +2696,11 @@ int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector
   
   int thread_id =0;
   
-  RI_spared_row_ij_k.resize(n_ao*n_ao + 1);
-  RI_spared_row_i_jk.resize(n_ao + 1);
-  RI_spared_col_ij_k.reserve(1LL*n_ao*n_ao*aux_n_ao/5);
-  RI_spared_col_i_jk.reserve(1LL*n_ao*n_ao*aux_n_ao/5);
-  RI_spared_data.reserve(1LL*n_ao*n_ao*aux_n_ao/5);
+  RI_sparse_row_ij_k.resize(n_ao*n_ao + 1);
+  RI_sparse_row_i_jk.resize(n_ao + 1);
+  RI_sparse_col_ij_k.reserve(1LL*n_ao*n_ao*aux_n_ao/5);
+  RI_sparse_col_i_jk.reserve(1LL*n_ao*n_ao*aux_n_ao/5);
+  RI_sparse_data.reserve(1LL*n_ao*n_ao*aux_n_ao/5);
   
   
   
@@ -2685,8 +2708,8 @@ int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector
   long num_ints_computed = 0;
   
   int n_max=0;
-  RI_spared_row_ij_k[0]=0;
-  RI_spared_row_i_jk[0]=0;
+  RI_sparse_row_ij_k[0]=0;
+  RI_sparse_row_i_jk[0]=0;
   for(int s=0;s<nsh;s++)n_max=max(n_max,shells[s].size());
 
   double * TMP_AO_INTS = new double[1LL*n_max*n_ao*aux_n_ao];
@@ -2752,14 +2775,14 @@ int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector
         for(MKL_INT k = 0; k < aux_n_ao; k++){
           const auto value = TMP_AO_INTS[(i*n_ao+j)*aux_n_ao+k];
           if(fabs(value)>3e-7){
-            RI_spared_data.push_back(value);
-            RI_spared_col_ij_k.push_back(k);
-            RI_spared_col_i_jk.push_back(j*aux_n_ao+k);
+            RI_sparse_data.push_back(value);
+            RI_sparse_col_ij_k.push_back(k);
+            RI_sparse_col_i_jk.push_back(j*aux_n_ao+k);
           }
         }
-          RI_spared_row_ij_k[(bf1_first+i)*n_ao+j+1]=RI_spared_col_ij_k.size();
+          RI_sparse_row_ij_k[(bf1_first+i)*n_ao+j+1]=RI_sparse_col_ij_k.size();
       }
-        RI_spared_row_i_jk[bf1_first+i+1]=RI_spared_col_i_jk.size();
+        RI_sparse_row_i_jk[bf1_first+i+1]=RI_sparse_col_i_jk.size();
     }
   }
     
@@ -2767,32 +2790,32 @@ int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector
   
 //   for (MKL_INT i = 0; i < n_ao; i++) {
 //     
-//     MKL_INT start = RI_spared_row_i_jk[i];
-//     MKL_INT end   = RI_spared_row_i_jk[i + 1];
+//     MKL_INT start = RI_sparse_row_i_jk[i];
+//     MKL_INT end   = RI_sparse_row_i_jk[i + 1];
 //     double* row   = AO_RI_INTS + i*n_ao*aux_n_ao;
 //     for (MKL_INT k = start; k < end; k++) {
-//         row[RI_spared_col_i_jk[k]] = RI_spared_data[k];
+//         row[RI_sparse_col_i_jk[k]] = RI_sparse_data[k];
 //     }
 //   }
   
 //   for (MKL_INT i = 0; i < n_ao*n_ao; i++) {
 //     
-//     MKL_INT start = RI_spared_row_ij_k[i];
-//     MKL_INT end   = RI_spared_row_ij_k[i + 1];
+//     MKL_INT start = RI_sparse_row_ij_k[i];
+//     MKL_INT end   = RI_sparse_row_ij_k[i + 1];
 //     double* row   = AO_RI_INTS + i*aux_n_ao;
 //     for (MKL_INT k = start; k < end; k++) {
-//         row[RI_spared_col_ij_k[k]] = RI_spared_data[k];
+//         row[RI_sparse_col_ij_k[k]] = RI_sparse_data[k];
 //     }
 //   }
   
   sparse_status_t st = mkl_sparse_d_create_csr(
-    &RI_AA_sparsed_ij_k,
+    &RI_AA_sparse_ij_k,
     SPARSE_INDEX_BASE_ZERO,
     n_ao*n_ao, aux_n_ao,
-    RI_spared_row_ij_k.data(),    
-    RI_spared_row_ij_k.data() + 1,
-    RI_spared_col_ij_k.data(),
-    RI_spared_data.data()); 
+    RI_sparse_row_ij_k.data(),    
+    RI_sparse_row_ij_k.data() + 1,
+    RI_sparse_col_ij_k.data(),
+    RI_sparse_data.data()); 
   
 //   printf("export status = %d\n", (int)st);
 //   if (st != SPARSE_STATUS_SUCCESS) {
@@ -2807,7 +2830,7 @@ int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector
 // double  *values = nullptr;
 // 
 // sparse_status_t st_exp = mkl_sparse_d_export_csr(
-//     RI_AA_sparsed_ij_k, &indexing, &rows, &cols,
+//     RI_AA_sparse_ij_k, &indexing, &rows, &cols,
 //     &rows_start, &rows_end, &col_indx, &values);
 // 
 // printf("export status = %d\n", (int)st_exp);
@@ -2837,21 +2860,25 @@ int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector
 //   
 //   
   st = mkl_sparse_d_create_csr(
-    &RI_AA_sparsed_i_jk,
+    &RI_AA_sparse_i_jk,
     SPARSE_INDEX_BASE_ZERO,
     n_ao, n_ao*aux_n_ao,
-    RI_spared_row_i_jk.data(),    
-    RI_spared_row_i_jk.data() + 1,
-    RI_spared_col_i_jk.data(),
-    RI_spared_data.data());    
+    RI_sparse_row_i_jk.data(),    
+    RI_sparse_row_i_jk.data() + 1,
+    RI_sparse_col_i_jk.data(),
+    RI_sparse_data.data());    
   
   // printf("export status = %d\n", (int)st);
   // if (st != SPARSE_STATUS_SUCCESS) {
       // printf("export i_jk failed!\n");
   // }
   
-    
-
   return 0;
-}
 #endif
+#ifndef _MKL
+  nopt_printf("ERROR: current configuration does not support sparse matrix\n");
+  nopt_printf("       use MKL during compilatin\n.");
+  exit(1);
+#endif
+
+}

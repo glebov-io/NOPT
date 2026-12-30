@@ -23,6 +23,9 @@ double * __restrict__ RI_aa  =nullptr;
 double * __restrict__ RI_pp  =nullptr;
 double * __restrict__ TMP  =nullptr; /// change it
 
+int RI_limits[4]={0, -1, 0, 0};
+
+
 double * RI_J  = nullptr;
 double * RI_J2 = nullptr;
 double * aaag2 = nullptr;
@@ -33,14 +36,14 @@ long aux_n_ao;
 
 #include <mkl_spblas.h>
 
-sparse_matrix_t RI_AA_sparsed_ij_k;
-sparse_matrix_t RI_AA_sparsed_i_jk;
+sparse_matrix_t RI_AA_sparse_ij_k;
+sparse_matrix_t RI_AA_sparse_i_jk;
 
-std::vector<MKL_INT> RI_spared_row_ij_k;
-std::vector<MKL_INT> RI_spared_col_ij_k;
-std::vector<MKL_INT> RI_spared_row_i_jk;
-std::vector<MKL_INT> RI_spared_col_i_jk;
-std::vector<double>  RI_spared_data;
+std::vector<MKL_INT> RI_sparse_row_ij_k;
+std::vector<MKL_INT> RI_sparse_col_ij_k;
+std::vector<MKL_INT> RI_sparse_row_i_jk;
+std::vector<MKL_INT> RI_sparse_col_i_jk;
+std::vector<double>  RI_sparse_data;
 
 matrix_descr descr = {SPARSE_MATRIX_TYPE_GENERAL,
                       SPARSE_FILL_MODE_LOWER,
@@ -48,7 +51,10 @@ matrix_descr descr = {SPARSE_MATRIX_TYPE_GENERAL,
 
 #endif
 
-int SPARCED_RI=1;
+int SPARSE_RI=0;
+
+int DIRECT_RI=0;
+int buf_size=20;   // generates buffer of size buf_size*n_ao*aux_n_ao
 
 int RI_done=0;
   
@@ -58,24 +64,24 @@ inline void RI_AA_dgemm(const lapack_int M, const lapack_int N,
                         const lapack_int lda, const lapack_int ldb,
                         const double beta, double *C, const lapack_int ldc){
     
-    if(SPARCED_RI==0){
+#ifdef _MKL
+    if(SPARSE_RI==1){
+        // const MKL_INT N = aux_n_ao * n_ao;
+        for (MKL_INT i = 0; i < M; i++) {
+            mkl_sparse_d_mv(SPARSE_OPERATION_TRANSPOSE, 1.0, 
+                            RI_AA_sparse_i_jk, descr,
+                            A + i * lda, 0.0, 
+                            C + i * ldc);
+        }
+    }
+    else
+#endif
+    {
         nopt_par_dgemm(CblasRowMajor, CblasNoTrans,CblasNoTrans,
                        M, N, K, alpha,
                        A, lda, 
                        RI_AA, ldb, beta, 
                        C,ldc);
-    }
-    else{
-        
-        
-        // const MKL_INT N = aux_n_ao * n_ao;
-        for (MKL_INT i = 0; i < M; i++) {
-            mkl_sparse_d_mv(SPARSE_OPERATION_TRANSPOSE, 1.0, 
-                            RI_AA_sparsed_i_jk, descr,
-                            A + i * lda, 0.0, 
-                            C + i * ldc);
-        }
-                
     }
     
     return;
@@ -86,11 +92,13 @@ inline void calc_J(double * J, double * DM, long n_c, long n_ao){
     
     set_zero_matr(RI_J, aux_n_ao);
         
-    if(SPARCED_RI)
+#ifdef _MKL
+    if(SPARSE_RI)
         mkl_sparse_d_mv(SPARSE_OPERATION_TRANSPOSE,
-                   1.0, RI_AA_sparsed_ij_k, descr,
+                   1.0, RI_AA_sparse_ij_k, descr,
                    DM, 0.0, RI_J);
     else
+#endif
         cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
                    1,aux_n_ao,n_ao*n_ao,1.0,
                    DM ,n_ao*n_ao,
@@ -110,11 +118,13 @@ inline void calc_J(double * J, double * DM, long n_c, long n_ao){
                    RI_J2,1,0.0,
                    RI_J,1);
 
-    if(SPARCED_RI)
+#ifdef _MKL
+    if(SPARSE_RI)
         mkl_sparse_d_mv(SPARSE_OPERATION_NON_TRANSPOSE,
-                   1.0, RI_AA_sparsed_ij_k, descr,
+                   1.0, RI_AA_sparse_ij_k, descr,
                    RI_J, 0.0, J);
     else
+#endif
         nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
                    n_ao*n_ao,1,aux_n_ao,1.0,
                    RI_AA ,aux_n_ao,
@@ -137,6 +147,15 @@ int gen_RI_AA(molecule * A){
     if(RI_done) return 0;
     
     long n_ao = A->n_ao;
+    RI_limits[0]=-18;
+    
+    if(DIRECT_RI==0){
+        buf_size=n_ao;
+        RI_limits[0]=0;
+        RI_limits[1]=-1;
+    }
+    
+    
     aux_n_ao = 0;
     for(auto &s: A->ri_s)
         aux_n_ao+=s.size();
@@ -168,10 +187,11 @@ int gen_RI_AA(molecule * A){
         // exit(0);
         RI_CA  = new double[long(n_c*n_ao*aux_n_ao)];
         RI_CA2 = new double[long(n_c*n_ao*aux_n_ao)];
-        if(SPARCED_RI==0)RI_AA =new double[long(n_ao*n_ao*aux_n_ao)];
+        if(SPARSE_RI==0)RI_AA =new double[long(buf_size*n_ao*aux_n_ao)];
     }
-    if(SPARCED_RI==0)calc_2el_AO_INTS_RI        (A->s, n_ao, A->ri_s, aux_n_ao, RI_AA);
-    else             calc_2el_AO_INTS_RI_sparsed(A->s, n_ao, A->ri_s, aux_n_ao       );
+    if(SPARSE_RI==1)calc_2el_AO_INTS_RI_sparse(A->s, n_ao, A->ri_s, aux_n_ao       );
+    else if(DIRECT_RI==0)
+        calc_2el_AO_INTS_RI(A->s, n_ao, A->ri_s, aux_n_ao, RI_AA, RI_limits);
     
     
     
@@ -275,8 +295,8 @@ int calc_2el_MO_INTS_RI(long n_ao, double * DM_D, double * J, double * K, double
         T = CblasTrans;
         ld_MO = n_a;
         
-        if(SPARCED_RI){
-            printf("ERROR: calc_2el_MO_INTS_RI is not implemented for t=1 and SPARCED_RI\n");
+        if(SPARSE_RI){
+            printf("ERROR: calc_2el_MO_INTS_RI is not implemented for t=1 and SPARSE_RI\n");
             exit(0);
         }
     }
@@ -762,8 +782,8 @@ int RI_complex_data::MO_calc(double * VEC_r, double * VEC_i, long ext_n_ao){
     
     double * RI_AA_tmp =new double[long(4*n_ao*n_ao*aux_n_ao)];
     
-    if(SPARCED_RI){
-        printf("SPARSED RI does not support complex data\n" );
+    if(SPARSE_RI){
+        printf("SPARSE RI does not support complex data\n" );
         exit(0);
     }
     

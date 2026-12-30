@@ -34,7 +34,7 @@ int RI_V_calc(std::vector<Shell> shells, int n_ao, double * V);
 
 double calc_2el_MO_INTS_XY_RI(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao,double * XY_RI_INTS, const double * __restrict__ X_VEC, const double * __restrict__ Y_VEC, int n_x, int n_y, std::vector<libint2::Engine> * engines);
 
-int calc_2el_AO_INTS_RI(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao, double * AO_RI_INTS);
+int calc_2el_AO_INTS_RI(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao, double * AO_RI_INTS, int * index);
 
 int calc_2el_AO_INTS_RI_1atom(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao, double * AO_RI_INTS);
 
@@ -42,8 +42,6 @@ int calc_2el_AO_INTS_RI_aux_norm(std::vector<Shell> shells, int n_ao, std::vecto
 
 int calc_2el_AO_INTS_RI_aux_transform(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao, double * T, double * AO_RI_INTS);
 
-#ifdef _MKL
-int calc_2el_AO_INTS_RI_sparsed(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao);
-#endif
+int calc_2el_AO_INTS_RI_sparse(std::vector<Shell> shells, int n_ao, std::vector<Shell> aux_shells, int aux_n_ao);
 
 #endif
