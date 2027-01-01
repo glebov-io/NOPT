@@ -2290,12 +2290,13 @@ int calc_2el_AO_INTS_RI(std::vector<Shell> shells, int n_ao, std::vector<Shell> 
   int n_i = limits[0];
   int size=0;
   int n_f=n_i;
-  if(limits[0]==-1)n_f=n_ao;
+  if(limits[1]==-1)n_f=nsh;
   else while(size<limits[1]){
+    if(n_f==nsh)break;
     size+= shells[n_f].size();
     n_f++;
   }
-  if(size>limits[1])n_f--;
+  if(limits[1]!=-1)if(size>limits[1])n_f--;
   if(n_i==n_f){
     nopt_printf("ERROR: calc_2el_AO_INTS_RI could not fill temporary buffer for direct RI calculation\n");
     nopt_printf("       buffer size (%d) is smaller then size (%d) of shell %d\n", limits[1], shells[n_f+1].size(), n_f+1);
@@ -2305,7 +2306,7 @@ int calc_2el_AO_INTS_RI(std::vector<Shell> shells, int n_ao, std::vector<Shell> 
   
   limits[0]=n_f;
   limits[2]=shell2bf[0][n_i];
-  limits[3]=shell2bf[0][n_f]+shells[n_f].size();
+  limits[3]=shell2bf[0][n_f-1]+shells[n_f-1].size();
   
   std::vector<size_t> aux_shell2bf[num_threads];
   aux_shell2bf[0] = map_shell_to_basis_function(aux_shells);
@@ -2328,7 +2329,7 @@ int calc_2el_AO_INTS_RI(std::vector<Shell> shells, int n_ao, std::vector<Shell> 
         //fprintf(stderr,"RI[%7d/%7d]  threadid=%7d\r",s1,nsh,thread_id);
 
         if (s1 % num_threads != thread_id) continue;
-        auto bf1_first = shell2bf[thread_id][s1]; // first basis function in this shell
+        auto bf1_first = shell2bf[thread_id][s1]-shell2bf[thread_id][n_i]; // first basis function in this shell
         auto n1 = shells[s1].size();   // number of basis functions in this shell
 //         auto sp12_iter = obs_shellpair_data.at(s1).begin();
         for (int s2=0; s2<nsh; s2++){

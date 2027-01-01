@@ -14,6 +14,8 @@ using libint2::Operator;
 //C - core
 
 double * __restrict__ RI_AA  =nullptr;
+double * __restrict__ RI_AA_tmp  =nullptr;
+
 double * __restrict__ RI_CA =nullptr;
 double * __restrict__ RI_CA2=nullptr;
 double * __restrict__ AUX_Vm05=nullptr;
@@ -53,8 +55,9 @@ matrix_descr descr = {SPARSE_MATRIX_TYPE_GENERAL,
 
 int SPARSE_RI=0;
 
-int DIRECT_RI=0;
+int DIRECT_RI=1;
 int buf_size=20;   // generates buffer of size buf_size*n_ao*aux_n_ao
+molecule * M_g;
 
 int RI_done=0;
   
@@ -64,24 +67,35 @@ inline void RI_AA_dgemm(const lapack_int M, const lapack_int N,
                         const lapack_int lda, const lapack_int ldb,
                         const double beta, double *C, const lapack_int ldc){
     
+    
+    RI_limits[0]=0;
+    RI_limits[1]=buf_size;
+    RI_limits[2]=0;
+    RI_limits[3]=0;
+    while(RI_limits[3]<K){
+        if(DIRECT_RI)calc_2el_AO_INTS_RI(M_g->s, K, M_g->ri_s, aux_n_ao, RI_AA_tmp, RI_limits);
+        else         RI_limits[3]=K;
+        // printf("%d-%d\n",RI_limits[2],RI_limits[3]); getchar();
+        
 #ifdef _MKL
-    if(SPARSE_RI==1){
-        // const MKL_INT N = aux_n_ao * n_ao;
-        for (MKL_INT i = 0; i < M; i++) {
-            mkl_sparse_d_mv(SPARSE_OPERATION_TRANSPOSE, 1.0, 
-                            RI_AA_sparse_i_jk, descr,
-                            A + i * lda, 0.0, 
-                            C + i * ldc);
+        if(SPARSE_RI==1){
+            // const MKL_INT N = aux_n_ao * n_ao;
+            for (MKL_INT i = 0; i < M; i++) {
+                mkl_sparse_d_mv(SPARSE_OPERATION_TRANSPOSE, 1.0, 
+                                RI_AA_sparse_i_jk, descr,
+                                A + i * lda, beta, 
+                                C + i * ldc);
+            }
         }
-    }
-    else
+        else
 #endif
-    {
-        nopt_par_dgemm(CblasRowMajor, CblasNoTrans,CblasNoTrans,
-                       M, N, K, alpha,
-                       A, lda, 
-                       RI_AA, ldb, beta, 
-                       C,ldc);
+        {
+            nopt_par_dgemm(CblasRowMajor, CblasNoTrans,CblasNoTrans,
+                           M, N, RI_limits[3]-RI_limits[2], alpha,
+                           A+RI_limits[2], lda, 
+                           RI_AA_tmp, ldb, beta, 
+                           C,ldc);
+        }
     }
     
     return;
@@ -91,7 +105,18 @@ inline void RI_AA_dgemm(const lapack_int M, const lapack_int N,
 inline void calc_J(double * J, double * DM, long n_c, long n_ao){
     
     set_zero_matr(RI_J, aux_n_ao);
+
         
+    RI_limits[0]=0;
+    RI_limits[1]=buf_size;
+    RI_limits[2]=0;
+    RI_limits[3]=0;
+    // printf("%d\n",RI_limits[3]); getchar();
+    while(RI_limits[3]<n_ao){
+        if(DIRECT_RI)calc_2el_AO_INTS_RI(M_g->s, n_ao, M_g->ri_s, aux_n_ao, RI_AA_tmp, RI_limits);
+        else         RI_limits[3]=n_ao;
+        // printf("%d-%d\n",RI_limits[2],RI_limits[3]); getchar();
+            
 #ifdef _MKL
     if(SPARSE_RI)
         mkl_sparse_d_mv(SPARSE_OPERATION_TRANSPOSE,
@@ -100,10 +125,12 @@ inline void calc_J(double * J, double * DM, long n_c, long n_ao){
     else
 #endif
         cblas_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
-                   1,aux_n_ao,n_ao*n_ao,1.0,
-                   DM ,n_ao*n_ao,
-                   RI_AA,aux_n_ao,0.0,
+                   1,aux_n_ao,(RI_limits[3]-RI_limits[2])*n_ao,1.0,
+                   DM + RI_limits[2]*n_ao ,n_ao*n_ao,
+                   RI_AA_tmp,aux_n_ao,1.0,
                    RI_J,aux_n_ao);
+        
+    }
     
     
     nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -117,19 +144,31 @@ inline void calc_J(double * J, double * DM, long n_c, long n_ao){
                    AUX_Vm05 ,aux_n_ao,
                    RI_J2,1,0.0,
                    RI_J,1);
+    
+    RI_limits[0]=0;
+    RI_limits[2]=0;
+    RI_limits[3]=0;
+    // printf("%d\n",RI_limits[3]); getchar();
+    while(RI_limits[3]<n_ao){
+        if(DIRECT_RI)calc_2el_AO_INTS_RI(M_g->s, n_ao, M_g->ri_s, aux_n_ao, RI_AA_tmp, RI_limits);
+        else         RI_limits[3]=n_ao;
+        
+
+    
 
 #ifdef _MKL
-    if(SPARSE_RI)
-        mkl_sparse_d_mv(SPARSE_OPERATION_NON_TRANSPOSE,
+        if(SPARSE_RI)
+            mkl_sparse_d_mv(SPARSE_OPERATION_NON_TRANSPOSE,
                    1.0, RI_AA_sparse_ij_k, descr,
                    RI_J, 0.0, J);
-    else
+        else
 #endif
-        nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
-                   n_ao*n_ao,1,aux_n_ao,1.0,
-                   RI_AA ,aux_n_ao,
+            nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
+                   (RI_limits[3]-RI_limits[2])*n_ao,1,aux_n_ao,1.0,
+                   RI_AA_tmp ,aux_n_ao,
                    RI_J,1,0.0,
-                   J,1);
+                   J+ RI_limits[2]*n_ao ,1);
+    }
 
     
     
@@ -147,7 +186,7 @@ int gen_RI_AA(molecule * A){
     if(RI_done) return 0;
     
     long n_ao = A->n_ao;
-    RI_limits[0]=-18;
+    // RI_limits[0]=-18;
     
     if(DIRECT_RI==0){
         buf_size=n_ao;
@@ -187,11 +226,13 @@ int gen_RI_AA(molecule * A){
         // exit(0);
         RI_CA  = new double[long(n_c*n_ao*aux_n_ao)];
         RI_CA2 = new double[long(n_c*n_ao*aux_n_ao)];
-        if(SPARSE_RI==0)RI_AA =new double[long(buf_size*n_ao*aux_n_ao)];
+        if(SPARSE_RI==0)RI_AA =new double[long(n_ao*n_ao*aux_n_ao)];
+        RI_AA_tmp =new double[long(n_ao*n_ao*aux_n_ao)];
     }
     if(SPARSE_RI==1)calc_2el_AO_INTS_RI_sparse(A->s, n_ao, A->ri_s, aux_n_ao       );
-    else if(DIRECT_RI==0)
+    else /*if(DIRECT_RI==0)*/
         calc_2el_AO_INTS_RI(A->s, n_ao, A->ri_s, aux_n_ao, RI_AA, RI_limits);
+    /*else*/ M_g=A;
     
     
     
@@ -239,17 +280,18 @@ int RI_core_realloc(long n_c, long n_ao){
 }
 
 int DM_to_F_transform_RI(double * J, double * K, double * DM, double * MO, long n_c, long n_ao){
-    
+
     if(RI_J  == nullptr) RI_J  = new double[aux_n_ao];
     if(RI_J2 == nullptr) RI_J2 = new double[aux_n_ao];
     
     
     calc_J(J, DM, n_c, n_ao);
     
-
+        
+    set_zero_matr(RI_CA,aux_n_ao*n_ao*n_c);
     RI_AA_dgemm(n_c,aux_n_ao*n_ao, n_ao,1.0,
                 MO ,n_ao,
-                aux_n_ao*n_ao,0.0,
+                aux_n_ao*n_ao,1.0,
                 RI_CA,aux_n_ao*n_ao);
     
     nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -259,21 +301,21 @@ int DM_to_F_transform_RI(double * J, double * K, double * DM, double * MO, long 
                    RI_CA2,aux_n_ao);
     
 #pragma omp parallel for
-    for(int b=0; b<    n_ao; b++)
-    for(int a=0; a<    n_c ; a++)
-    for(int k=0; k<aux_n_ao; k++)
-    {
-        RI_CA[(b*n_c+a)*aux_n_ao +k]=RI_CA2[(a*n_ao+b)*aux_n_ao +k];
-    }
-
-    
-    nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasTrans,
-                   n_ao,n_ao,aux_n_ao*n_c,1.0,
-                   RI_CA,aux_n_ao*n_c,
-                   RI_CA,aux_n_ao*n_c,0.0,
-                   K,n_ao);    //K[a,b]=sum(k,i)R2[a,k,i]*T2[b,k,i]
-
-    
+        for(int b=0; b<    n_ao; b++)
+        for(int a=0; a<    n_c ; a++)
+        for(int k=0; k<aux_n_ao; k++)
+        {
+            RI_CA[(b*n_c+a)*aux_n_ao +k]=RI_CA2[(a*n_ao+b)*aux_n_ao +k];
+        }
+        
+        
+        nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasTrans,
+                       n_ao,n_ao,aux_n_ao*n_c,1.0,
+                       RI_CA,aux_n_ao*n_c,
+                       RI_CA,aux_n_ao*n_c,0.0,
+                       K,n_ao);    //K[a,b]=sum(k,i)R2[a,k,i]*T2[b,k,i]
+        
+    // }
     
     return 1;
 }
@@ -300,10 +342,10 @@ int calc_2el_MO_INTS_RI(long n_ao, double * DM_D, double * J, double * K, double
             exit(0);
         }
     }
-    
+    set_zero_matr(RI_aA,aux_n_ao*n_ao*n_a);
     RI_AA_dgemm(n_a,aux_n_ao*n_ao, n_ao,1.0,
                 MO_VEC1, ld_MO,
-                aux_n_ao*n_ao,0.0,
+                aux_n_ao*n_ao,1.0,
                 RI_aA,aux_n_ao*n_ao);
     
     nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -345,9 +387,10 @@ int calc_2el_MO_INTS_RI(long n_ao, double * DM_D, double * J, double * K, double
     calc_J(J, DM_D, n_c, n_ao);
     
     // K
+    set_zero_matr(RI_CA,aux_n_ao*n_ao*n_c);
     RI_AA_dgemm(n_c,aux_n_ao*n_ao, n_ao,1.0,
                 MO_VEC ,n_ao,
-                aux_n_ao*n_ao,0.0,
+                aux_n_ao*n_ao,1.0,
                 RI_CA,aux_n_ao*n_ao);
     
     nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -386,9 +429,10 @@ int calc_2el_MO_INTS_AAAG_RI(double * MO_INTS, double * MO_VEC, long n_c, long n
         aaag2 = new double[long(n_a*n_a*n_a*n_ao)];
     
     //(AB|K)->(tB|K)
+    set_zero_matr(RI_aA,aux_n_ao*n_ao*n_a);
     RI_AA_dgemm(n_a,aux_n_ao*n_ao, n_ao,1.0,
                 MO_VEC + n_c*n_ao, n_ao,
-                aux_n_ao*n_ao,0.0,
+                aux_n_ao*n_ao,1.0,
                 RI_aA,aux_n_ao*n_ao);
     
     nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -428,90 +472,90 @@ int calc_2el_MO_INTS_AAAG_RI(double * MO_INTS, double * MO_VEC, long n_c, long n
     return 0;
 }
 
-int calc_SOSCF_hess_INTS_RI (double * aa_J_ints, 
-                             double * aa_K_ints,
-                             double * cv_J_ints,
-                             double * cv_K_ints, double * MO_VEC, long n_c, long n_a, long n_ao){
-    if(RI_aa==nullptr){
-        RI_aA = new double[long(n_a*n_ao*aux_n_ao)];
-        RI_aA2= new double[long(n_a*n_ao*aux_n_ao)];
-        RI_aa = new double[long(n_a*n_a *aux_n_ao)];
-    }
-    if(RI_pp==nullptr)RI_pp = new double[long(n_ao *aux_n_ao*2)];
-    double * RI_pp_2 = RI_pp+long(n_ao *aux_n_ao);
-        
-    //(AB|K)->(tB|K)
-    RI_AA_dgemm(n_a,aux_n_ao*n_ao, n_ao,1.0,
-                MO_VEC + n_c*n_ao, n_ao,
-                aux_n_ao*n_ao,0.0,
-                RI_aA,aux_n_ao*n_ao);
-    
-    nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
-                   n_a*n_ao,aux_n_ao, aux_n_ao,1.0,
-                   RI_aA ,aux_n_ao,
-                   AUX_Vm05 ,aux_n_ao,0.0,
-                   RI_aA2,aux_n_ao);
-    //(tA|K)->(At|K)
-#pragma omp parallel for
-    for(int b=0; b<    n_ao; b++)
-    for(int a=0; a<    n_a ; a++)
-    for(int k=0; k<aux_n_ao; k++)
-    {
-        RI_aA[(b*n_a+a)*aux_n_ao +k]=RI_aA2[(a*n_ao+b)*aux_n_ao +k];
-    }
-    //(Au|K)->(tu|K)
-    nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
-                   n_a,aux_n_ao*n_a, n_ao,1.0,
-                   MO_VEC + n_c*n_ao, n_ao,
-                   RI_aA,aux_n_ao*n_a,0.0,
-                   RI_aa,aux_n_ao*n_a);
-    
-    set_zero_matr(RI_pp,n_ao *aux_n_ao*2);
-    if(TMP==nullptr) TMP = new double[long(n_ao*n_ao*n_ao)];
-    for(int p=0; p<n_ao    ; p++){//fprintf(stderr,"RI_pp %d/%d\r",p,n_ao); 
-        for(int i=0; i<n_ao    ; i++)
-        for(int j=0; j<n_ao    ; j++)
-            TMP[(p*n_ao+i)*n_ao+j]=MO_VEC[p*n_ao+i]*MO_VEC[p*n_ao+j];
-    }
-    RI_AA_dgemm(n_ao,aux_n_ao, n_ao*n_ao,1.0,
-                TMP, n_ao*n_ao,
-                aux_n_ao,0.0,
-                RI_pp,aux_n_ao);
-//     for(int i=0; i<n_ao    ; i++)
-//     for(int j=0; j<n_ao    ; j++)
-//     for(int k=0; k<aux_n_ao; k++)
-//             RI_pp[p*aux_n_ao+k]+=TMP[i*n_ao+j]*RI_AA[(i*n_ao+j)*aux_n_ao+k];
+// int calc_SOSCF_hess_INTS_RI (double * aa_J_ints, 
+//                              double * aa_K_ints,
+//                              double * cv_J_ints,
+//                              double * cv_K_ints, double * MO_VEC, long n_c, long n_a, long n_ao){
+//     if(RI_aa==nullptr){
+//         RI_aA = new double[long(n_a*n_ao*aux_n_ao)];
+//         RI_aA2= new double[long(n_a*n_ao*aux_n_ao)];
+//         RI_aa = new double[long(n_a*n_a *aux_n_ao)];
 //     }
-    for(int p=0; p<n_ao    ; p++)
-    for(int k=0; k<aux_n_ao; k++)
-    for(int l=0; l<aux_n_ao; l++)
-        RI_pp_2[p*aux_n_ao+k]+=RI_pp[p*aux_n_ao+l]*AUX_Vm05[k*aux_n_ao+l];
-    
-    set_zero_matr(aa_J_ints, n_ao*n_a*n_a);
-    for(int p=0; p<n_ao    ; p++)
-    for(int i=0; i<n_a*n_a ; i++)
-    for(int k=0; k<aux_n_ao; k++)
-        aa_J_ints[p*n_a*n_a+i]+=RI_pp_2[p*aux_n_ao+k]*RI_aa[i*aux_n_ao+k];
-    
-    
-    nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
-                   n_ao,aux_n_ao*n_a, n_ao,1.0,
-                   MO_VEC, n_ao,
-                   RI_aA ,aux_n_ao*n_a,0.0,
-                   RI_aA2,aux_n_ao*n_a);
-    
-    set_zero_matr(aa_K_ints, n_ao*n_a*n_a);
-    for(int p=0; p<n_ao    ; p++){//fprintf(stderr,"aa_K %d/%d\r",p,n_ao); 
-    for(int i=0; i<n_a     ; i++)
-    for(int j=0; j<n_a     ; j++)
-    for(int k=0; k<aux_n_ao; k++)
-        aa_K_ints[p*n_a*n_a+i*n_a+j]+=RI_aA2[(p*n_a+i)*aux_n_ao+k]*RI_aA2[(p*n_a+j)*aux_n_ao+k];
-    }
-    
-    
-    
-    return 0;
-}
+//     if(RI_pp==nullptr)RI_pp = new double[long(n_ao *aux_n_ao*2)];
+//     double * RI_pp_2 = RI_pp+long(n_ao *aux_n_ao);
+//         
+//     //(AB|K)->(tB|K)
+//     RI_AA_dgemm(n_a,aux_n_ao*n_ao, n_ao,1.0,
+//                 MO_VEC + n_c*n_ao, n_ao,
+//                 aux_n_ao*n_ao,0.0,
+//                 RI_aA,aux_n_ao*n_ao);
+//     
+//     nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
+//                    n_a*n_ao,aux_n_ao, aux_n_ao,1.0,
+//                    RI_aA ,aux_n_ao,
+//                    AUX_Vm05 ,aux_n_ao,0.0,
+//                    RI_aA2,aux_n_ao);
+//     //(tA|K)->(At|K)
+// #pragma omp parallel for
+//     for(int b=0; b<    n_ao; b++)
+//     for(int a=0; a<    n_a ; a++)
+//     for(int k=0; k<aux_n_ao; k++)
+//     {
+//         RI_aA[(b*n_a+a)*aux_n_ao +k]=RI_aA2[(a*n_ao+b)*aux_n_ao +k];
+//     }
+//     //(Au|K)->(tu|K)
+//     nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
+//                    n_a,aux_n_ao*n_a, n_ao,1.0,
+//                    MO_VEC + n_c*n_ao, n_ao,
+//                    RI_aA,aux_n_ao*n_a,0.0,
+//                    RI_aa,aux_n_ao*n_a);
+//     
+//     set_zero_matr(RI_pp,n_ao *aux_n_ao*2);
+//     if(TMP==nullptr) TMP = new double[long(n_ao*n_ao*n_ao)];
+//     for(int p=0; p<n_ao    ; p++){//fprintf(stderr,"RI_pp %d/%d\r",p,n_ao); 
+//         for(int i=0; i<n_ao    ; i++)
+//         for(int j=0; j<n_ao    ; j++)
+//             TMP[(p*n_ao+i)*n_ao+j]=MO_VEC[p*n_ao+i]*MO_VEC[p*n_ao+j];
+//     }
+//     RI_AA_dgemm(n_ao,aux_n_ao, n_ao*n_ao,1.0,
+//                 TMP, n_ao*n_ao,
+//                 aux_n_ao,0.0,
+//                 RI_pp,aux_n_ao);
+// //     for(int i=0; i<n_ao    ; i++)
+// //     for(int j=0; j<n_ao    ; j++)
+// //     for(int k=0; k<aux_n_ao; k++)
+// //             RI_pp[p*aux_n_ao+k]+=TMP[i*n_ao+j]*RI_AA[(i*n_ao+j)*aux_n_ao+k];
+// //     }
+//     for(int p=0; p<n_ao    ; p++)
+//     for(int k=0; k<aux_n_ao; k++)
+//     for(int l=0; l<aux_n_ao; l++)
+//         RI_pp_2[p*aux_n_ao+k]+=RI_pp[p*aux_n_ao+l]*AUX_Vm05[k*aux_n_ao+l];
+//     
+//     set_zero_matr(aa_J_ints, n_ao*n_a*n_a);
+//     for(int p=0; p<n_ao    ; p++)
+//     for(int i=0; i<n_a*n_a ; i++)
+//     for(int k=0; k<aux_n_ao; k++)
+//         aa_J_ints[p*n_a*n_a+i]+=RI_pp_2[p*aux_n_ao+k]*RI_aa[i*aux_n_ao+k];
+//     
+//     
+//     nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
+//                    n_ao,aux_n_ao*n_a, n_ao,1.0,
+//                    MO_VEC, n_ao,
+//                    RI_aA ,aux_n_ao*n_a,0.0,
+//                    RI_aA2,aux_n_ao*n_a);
+//     
+//     set_zero_matr(aa_K_ints, n_ao*n_a*n_a);
+//     for(int p=0; p<n_ao    ; p++){//fprintf(stderr,"aa_K %d/%d\r",p,n_ao); 
+//     for(int i=0; i<n_a     ; i++)
+//     for(int j=0; j<n_a     ; j++)
+//     for(int k=0; k<aux_n_ao; k++)
+//         aa_K_ints[p*n_a*n_a+i*n_a+j]+=RI_aA2[(p*n_a+i)*aux_n_ao+k]*RI_aA2[(p*n_a+j)*aux_n_ao+k];
+//     }
+//     
+//     
+//     
+//     return 0;
+// }
 
 
 
@@ -558,9 +602,10 @@ int RI_data::MO_calc(double * VEC, long ext_n_ao){
         double * BUF = new double[long(n_cor*n_ao*aux_n_ao)];
         double * BUF2= new double[long(n_cor*n_ao*aux_n_ao)];
         
+        set_zero_matr(BUF,aux_n_ao*n_ao*n_cor);
         RI_AA_dgemm(n_cor,aux_n_ao*n_ao, n_ao,1.0,
                     COR, n_ao,
-                    aux_n_ao*n_ao,0.0,
+                    aux_n_ao*n_ao,1.0,
                     BUF,aux_n_ao*n_ao);
         
         nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
@@ -598,9 +643,10 @@ int RI_data::MO_calc(double * VEC, long ext_n_ao){
         BUF = new double[long(n_act*n_ao*aux_n_ao)];
         BUF2= new double[long(n_act*n_ao*aux_n_ao)];
         
+        set_zero_matr(BUF,aux_n_ao*n_ao*n_act);
         RI_AA_dgemm(n_act,aux_n_ao*n_ao, n_ao,1.0,
                     ACT, n_ao,
-                    aux_n_ao*n_ao,0.0,
+                    aux_n_ao*n_ao,1.0,
                     BUF,aux_n_ao*n_ao);
         
         nopt_par_dgemm(CblasRowMajor,CblasNoTrans,CblasNoTrans,
